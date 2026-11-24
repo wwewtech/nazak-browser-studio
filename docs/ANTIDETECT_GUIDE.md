@@ -6,6 +6,12 @@
 > (findings A-01…A-54 plus the proxy-shape and error-stack hunts), and every
 > claim marked *measured* below was verified against a real Chrome launched through the
 > product's own start path, with a plain Chrome as the control in the same run.
+>
+> **v1.15.5 status:** the external A-55…A-61 audit is a **roadmap, not a set of shipped
+> fixes**. See [External Audit A-55…A-61](ANTIDETECT_AUDIT_A55_A61.md) for confirmed
+> findings, rejected techniques and acceptance criteria. Sections 2–4 describe the
+> implementation that exists today; they must not be read as evidence that the new
+> Runtime, native-override, media-query or synchronizer candidates are already closed.
 
 ---
 
@@ -208,9 +214,11 @@ your proxy's geography.
 - [ ] **Warm up before working.** The history seeder (`POST /api/profiles/{id}/seed-history`)
   lays a 14-day organic past; the scenario builder then adds real browsing. A profile that
   signs up for a service the day it was born is a pattern with or without a fingerprint.
-- [ ] **Don't script what a human wouldn't do.** The synchronizer's humanizer (jitter,
-  20–80 ms micro-delays, Bezier motorics) helps, but a 200-account signup burst from one
-  subnet is detectable at the network level regardless of JS.
+- [ ] **Don't script what a human wouldn't do.** The synchronizer's current coordinate
+  jitter and 20–80 ms micro-delays do not make fixed linear mouse paths human; curved,
+  stateful synchronizer trajectories are open item A-59. The separate upload pipeline
+  already has cubic-Bezier motorics. A 200-account signup burst from one subnet is
+  detectable at the network level regardless of either implementation.
 - [ ] **Keep profiles' `platform` consistent with what you do.** A Windows profile never
   claiming macOS-only fonts is already handled; don't undermine it by claiming an
   impossible GPU/OS combination in custom edits.
@@ -281,4 +289,5 @@ don't, we measure it, fix it and pin it with a regression test — the 30+ findi
 
 *This guide tracks the state of the shield as of the v1.15.x audit. When the shield
 changes materially, this page changes with it — see the
-[CHANGELOG](../CHANGELOG.md) for the finding-by-finding history (A-01…A-43, rounds 12–13).*
+[CHANGELOG](../CHANGELOG.md) for the finding-by-finding history (A-01…A-54), and the
+[external A-55…A-61 audit](ANTIDETECT_AUDIT_A55_A61.md) for the open hardening roadmap.*

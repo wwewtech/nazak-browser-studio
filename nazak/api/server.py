@@ -243,7 +243,7 @@ tags_metadata = [
     },
     {
         "name": "Synchronizer",
-        "description": "Real-time action synchronizer (Master to Workers replication with Bezier jitter) and Win32 window tiling grid.",
+        "description": "Real-time action synchronizer (Master to Workers replication with coordinate jitter) and Win32 window tiling grid.",
     },
     {
         "name": "Scenarios & Warmup",

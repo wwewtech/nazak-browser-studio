@@ -522,7 +522,7 @@ Imports raw JSON or Netscape format cookies into the specified profile.
 
 ## ⚡ 4. Action Synchronizer (Synchronizer)
 
-Replicates user motorics in real time from a Master profile to multiple Worker profiles, with sub-pixel humanizing jitter, randomized micro-delays (20–80 ms), and automatic Win32 window tiling.
+Replicates user motorics in real time from a Master profile to multiple Worker profiles, with coordinate jitter, randomized micro-delays (20–80 ms), and automatic Win32 window tiling. Replicated clicks currently use a short linear approach path, not the uploader's cubic-Bezier motorics; stateful curved paths and real-visibility input gating are tracked as A-59/A-60 in the [external anti-detect audit](ANTIDETECT_AUDIT_A55_A61.md).
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
@@ -682,7 +682,7 @@ In all API endpoints (`GET /api/profiles`, `GET /api/profiles/{id}`), sensitive 
 - **Chromium V8 & C++ Timezone Synchronization**: The CDP stealth injector issues `Emulation.setTimezoneOverride` per page session (verified live: JavaScript `Intl` reports the profile timezone), backed by the `--time-zone-for-testing={timezone}` launch flag and the `TZ` process environment for native routines. The fingerprint generator always resolves the *current* DST-aware offset via zoneinfo — a static table offset goes stale for half the year (Berlin −60 in winter vs −120 in summer) and the zone/offset mismatch is an instant tell.
 - **Organic Profile History Seeder (SQLite)**: Populates authentic WebKit microsecond timestamps into Chromium's native `Default/History` database across the past 14 days with realistic multi-visit frequencies across high-trust domains (Google, Wikipedia, GitHub, StackOverflow, Reddit, YouTube, BBC, Amazon).
 - **`navigator.webdriver`**: A Proxy over the **native** getter — the property keeps its native descriptor semantics and `toString()`, and `Object.getOwnPropertyNames(navigator)` stays empty.
-- **Human cursor (Bezier motorics)**: aimed moves overshoot the target and settle back with 1–2 micro-corrections, and the speed profile is asymmetric (fast attack, long tail) rather than a time-symmetric cosine ease.
+- **Upload-pipeline human cursor (Bezier motorics)**: aimed moves overshoot the target and settle back with 1–2 micro-corrections, and the speed profile is asymmetric (fast attack, long tail) rather than a time-symmetric cosine ease. This applies to the YouTube uploader; synchronizer path improvements are open item A-59.
 - **CDP DevToolsActivePort Handshake**: Dynamically resolves bound port and ephemeral GUID directly from Chromium runtime state, eliminating race conditions and stale socket fallbacks.
 
 > ⚠️ **Honest limits:** the shield owns the *fingerprint* signal — it cannot own your IP

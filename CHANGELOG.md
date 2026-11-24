@@ -2,6 +2,20 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
+## v1.15.5 — External Anti-Detect Research & Hardening Roadmap (2026-11-24)
+
+**Documentation/release-engineering release. No production anti-detect implementation is changed in this version.** A-55…A-61 below are confirmed source-level findings or measured external techniques selected for implementation — not completed fixes. Their acceptance criteria and implementation boundaries are recorded in the new [external audit report](docs/ANTIDETECT_AUDIT_A55_A61.md); each subsequent fix must land separately with regression tests and a real-Chrome control.
+
+- **A-55 (P0) — Runtime exposure crosses the entire automation transport.** The raw injector leaves Runtime enabled for synchronizer-bound pages, while synchronizer, warmup, provisioning and uploaders attach through stock Playwright, whose driver enables Runtime independently. The planned fix covers the patched Python driver, dependency manifests, PyInstaller collection, raw-binding lifetime, navigation context restoration and a raw-WebSocket detector gate. A test that attaches stock Playwright to the measured page is explicitly rejected as self-contaminating.
+- **A-56/A-57 (P1) — prefer browser-owned fingerprint state over JavaScript hooks.** Screen dimensions and DPR can use `Emulation.setDeviceMetricsOverride` with zero layout viewport dimensions; locale can use `Emulation.setLocaleOverride`. Geometry, workers and Intl behaviour must be measured before removing the corresponding shield hooks.
+- **A-58 (P1) — `matchMedia` currently returns plain object literals.** Those objects are not real `MediaQueryList` instances, have incorrect event/prototype semantics and mishandle min/max or compound DPR queries. The planned hook starts with the native object and changes only the profile-dependent result.
+- **A-59/A-60 (P2/P1) — synchronizer behaviour needs cursor continuity and real visibility.** Replicated clicks currently take five fixed linear steps from `(0,0)`; this is distinct from the uploader's actual cubic-Bezier implementation. Trusted input must also not be dispatched into hidden documents, and focus emulation is not an acceptable workaround.
+- **A-61 (P2) — synchronizer guard tokens must leave the global Symbol registry.** `Symbol.for(randomToken)` is recoverable through `Symbol.keyFor`; an ordinary Symbol plus state migration preserves the A-45 lifecycle without that registry entry.
+
+The audit also closed several tempting non-findings: the popup/history/storage launch-switch detectors are unreachable with our arguments; CSP bypass and main-document fulfilment are absent; native-tampering, platform, worker and headed-browser invariants agree by source inspection. Lower-quality “stealth” bundles that replace `Math.random`, install arrow getters or disable WebRTC were rejected as additional detection surfaces.
+
+Documentation corrections: the anti-detect guide now covers A-01…A-54 plus the open A-55…A-61 roadmap, no longer attributes the uploader's Bezier motorics to the synchronizer, and links the API description to the actual implementation boundary. The stale A-01…A-43 footer is gone.
+
 ## v1.15.4 — Anti-Detect Shield Audit (A-44…A-54, Empirical) (2026-11-21)
 
 Suite: **1121 passed, 6 deselected** (1127 collected; 0 `xfail`). Real-Chrome probes now cover error-stack state, synchronizer listener disposal/restoration and session-colliding context IDs, native function shapes, secure-origin Client Hints, Plugin/MimeType installation, Intl/audio accessors, transactional FontFaceSet filtering and monotonic timing, and `NavigatorUAData` own-property fidelity.
