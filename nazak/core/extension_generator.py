@@ -2569,8 +2569,15 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }});
             }}
             // sendBeacon: silently refuse (return false) instead of sending.
-            if (navigator && typeof navigator.sendBeacon === 'function') {{
-                __replaceWithProxy(navigator, 'sendBeacon', {{
+            // A-62 fix (live A-14 regression): proxy on Navigator.prototype,
+            // NEVER the navigator instance — an own property there is a
+            // one-line detector read.
+            const navProto = (typeof Navigator !== 'undefined' && Navigator.prototype
+                && typeof Navigator.prototype.sendBeacon === 'function')
+                ? Navigator.prototype : null;
+            const beaconHost = navProto || navigator;
+            if (beaconHost && typeof beaconHost.sendBeacon === 'function') {{
+                __replaceWithProxy(beaconHost, 'sendBeacon', {{
                     apply: function(target, thisArg, args) {{
                         if (__loopbackBlocked(args[0])) return false;
                         return __nativeCache.reflectApply(target, thisArg, args);

@@ -888,7 +888,12 @@ def test_a62_loopback_guard_covers_all_programmatic_channels():
     assert "window, 'fetch'" in block
     assert "window, 'WebSocket'" in block, "WebSocket constructor must be guarded (A-62)"
     assert "window, 'EventSource'" in block, "EventSource constructor must be guarded (A-62)"
-    assert "navigator, 'sendBeacon'" in block, "sendBeacon must be guarded (A-62)"
+    # sendBeacon is proxied on Navigator.prototype, NEVER the navigator
+    # instance (live A-14 regression: own property on navigator).
+    assert "Navigator.prototype.sendBeacon" in block and "beaconHost, 'sendBeacon'" in block, (
+        "sendBeacon must be guarded via the prototype host (A-62/A-14)"
+    )
+    assert "__replaceWithProxy(navigator," not in block
     # scheme-agnostic loopback pattern (ws:// not just http://)
     assert "^[a-z][a-z0-9+.-]*:" in block
     # blocked WebSocket throws synchronously (no open/error timing asymmetry)
