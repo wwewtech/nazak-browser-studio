@@ -975,6 +975,55 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a72_attach_applies_independent_overrides_concurrently():
+    """A-72: with waitForDebuggerOnStart the target is frozen until the
+    injector releases it, so sequential CDP round-trips are measurable
+    frozen-page time. The independent emulation/script registrations must
+    be fired concurrently (gather), while Page.enable and the Runtime
+    burst keep their order."""
+    src = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
+    apply_block = src[src.find("async def _apply_session") :][:6000]
+    assert "asyncio.gather(" in apply_block, "independent attach commands must run concurrently (A-72)"
+    assert "parallel_cmds" in apply_block
+    # ordered anchors stay ordered
+    assert apply_block.find('"Page.enable"') < apply_block.find("asyncio.gather(")
+    assert apply_block.find("asyncio.gather(") < apply_block.find("_collect_runtime_contexts(session_id)")
+
+
+def test_a71_client_hints_match_stock_chrome_grease_shape():
+    """A-71 (live-measured): stock Chrome 158 reports brands ordered
+    Chromium -> Not.A/Brand '24' -> Google Chrome, grease full version
+    '24.0.0.0'. The CDP builder used to pin 'Not(A:Brand' '99' last on
+    every profile — one greppable constant across the farm, and a shape
+    no current Chrome emits. The builder must synthesise the stock shape
+    and honour a profile-authored grease entry verbatim."""
+    from types import SimpleNamespace
+
+    from nazak.core.cdp_injector import build_user_agent_metadata
+
+    fp = SimpleNamespace(
+        platform="Win32", platform_version="19.0.0", architecture="x86", bitness="64", model="", mobile=False, brands=[]
+    )
+    meta = build_user_agent_metadata(fp, "158.0.8127.108")
+    assert [b["brand"] for b in meta["brands"]] == ["Chromium", "Not.A/Brand", "Google Chrome"]
+    assert meta["brands"][1]["version"] == "24"
+    assert meta["fullVersionList"][1] == {"brand": "Not.A/Brand", "version": "24.0.0.0"}
+    assert meta["fullVersionList"][0]["version"] == "158.0.8127.108"
+
+    custom = SimpleNamespace(
+        platform="Win32",
+        platform_version="19.0.0",
+        architecture="x86",
+        bitness="64",
+        model="",
+        mobile=False,
+        brands=[{"brand": "Not.A/Brand", "version": "8"}, {"brand": "Chromium", "version": "158"}],
+    )
+    meta2 = build_user_agent_metadata(custom, "158.0.0.0")
+    assert meta2["brands"][1] == {"brand": "Not.A/Brand", "version": "8"}
+    assert meta2["fullVersionList"][1]["version"] == "8.0.0.0"
+
+
 def test_a68_uploaders_use_cursor_clicks_not_locator_teleports():
     """A-68: uploader locator.click() teleports the pointer (no preceding
     mousemove trajectory) and every HumanCursor move restarted from a

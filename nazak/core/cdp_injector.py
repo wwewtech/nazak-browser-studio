@@ -124,7 +124,17 @@ def build_runtime_user_agent(user_agent: str, chrome_version: str) -> str:
 
 
 def build_user_agent_metadata(fp: Any, chrome_version: str) -> dict[str, Any]:
-    """Build CDP ``UserAgentMetadata`` consistent with the runtime UA string."""
+    """Build CDP ``UserAgentMetadata`` consistent with the runtime UA string.
+
+    A-71 (live-measured against stock Chrome 158): real Chrome reports
+    brands ordered Chromium → grease → Google Chrome, the grease brand is
+    ``Not.A/Brand`` version ``24`` (``24.0.0.0`` in fullVersionList), NOT
+    the old hardcoded ``Not(A:Brand`` ``99`` pinned last. A profile may
+    carry its own grease entry in ``fp.brands`` — that wins verbatim;
+    otherwise the stock shape for this major is synthesised so both the
+    CDP surface and the JS shield (which reads the same builder via
+    ``_fingerprint_with_runtime_chrome_version``) agree by construction.
+    """
     major = chrome_version.split(".")[0] if chrome_version else "0"
     platform_str = "Windows"
     pf = str(getattr(fp, "platform", "Win32")).lower()
@@ -132,16 +142,28 @@ def build_user_agent_metadata(fp: Any, chrome_version: str) -> dict[str, Any]:
         platform_str = "macOS"
     elif "linux" in pf:
         platform_str = "Linux"
+    full = chrome_version or major
+    # Profile grease (any brand that is neither Google Chrome nor Chromium),
+    # preserved exactly as authored; stock fallback mirrors Chrome 158.
+    grease_name, grease_ver = "Not.A/Brand", "24"
+    for entry in getattr(fp, "brands", []) or []:
+        if isinstance(entry, dict):
+            b = str(entry.get("brand", ""))
+            if b and b not in ("Google Chrome", "Chromium"):
+                grease_name = b
+                grease_ver = str(entry.get("version", grease_ver))
+                break
+    grease_full = grease_ver if grease_ver.count(".") >= 3 else f"{grease_ver}.0.0.0"
     return {
         "brands": [
-            {"brand": "Google Chrome", "version": major},
             {"brand": "Chromium", "version": major},
-            {"brand": "Not(A:Brand", "version": "99"},
+            {"brand": grease_name, "version": grease_ver},
+            {"brand": "Google Chrome", "version": major},
         ],
         "fullVersionList": [
-            {"brand": "Google Chrome", "version": chrome_version or major},
-            {"brand": "Chromium", "version": chrome_version or major},
-            {"brand": "Not(A:Brand", "version": "99"},
+            {"brand": "Chromium", "version": full},
+            {"brand": grease_name, "version": grease_full},
+            {"brand": "Google Chrome", "version": full},
         ],
         "platform": platform_str,
         "platformVersion": str(getattr(fp, "platform_version", "10.0.0")),
@@ -700,14 +722,18 @@ class StealthInjector:
             )
             await self._command("Page.enable", {}, session_id=session_id)
             src = self.opts.stealth_source
+            # A-72: the target sits PAUSED (waitForDebuggerOnStart) until the
+            # finally-block releases it, so every sequential round-trip here
+            # is frozen-page time a timing probe can measure. The emulation
+            # overrides and the document script registration are mutually
+            # independent and idempotent — fire them concurrently; only
+            # Page.enable (frame events) and the Runtime burst/binding below
+            # keep their order.
+            parallel_cmds: list[tuple[str, dict[str, Any]]] = []
             if src:
-                await self._command("Page.addScriptToEvaluateOnNewDocument", {"source": src}, session_id=session_id)
+                parallel_cmds.append(("Page.addScriptToEvaluateOnNewDocument", {"source": src}))
             if self.opts.timezone:
-                await self._command(
-                    "Emulation.setTimezoneOverride",
-                    {"timezoneId": self.opts.timezone},
-                    session_id=session_id,
-                )
+                parallel_cmds.append(("Emulation.setTimezoneOverride", {"timezoneId": self.opts.timezone}))
             # A-56: native screen/DPR. width=0/height=0 keeps the real
             # viewport (innerWidth/innerHeight stay the window's own); only
             # screenWidth/screenHeight + deviceScaleFactor are overridden,
@@ -716,37 +742,40 @@ class StealthInjector:
             # colour depth and the derived window geometry (A-11), which
             # CDP does not cover.
             if self.opts.screen_width > 0 and self.opts.screen_height > 0:
-                await self._command(
-                    "Emulation.setDeviceMetricsOverride",
-                    {
-                        "width": 0,
-                        "height": 0,
-                        "deviceScaleFactor": float(self.opts.device_pixel_ratio or 1.0),
-                        "mobile": bool(self.opts.mobile),
-                        "screenWidth": int(self.opts.screen_width),
-                        "screenHeight": int(self.opts.screen_height),
-                    },
-                    session_id=session_id,
+                parallel_cmds.append(
+                    (
+                        "Emulation.setDeviceMetricsOverride",
+                        {
+                            "width": 0,
+                            "height": 0,
+                            "deviceScaleFactor": float(self.opts.device_pixel_ratio or 1.0),
+                            "mobile": bool(self.opts.mobile),
+                            "screenWidth": int(self.opts.screen_width),
+                            "screenHeight": int(self.opts.screen_height),
+                        },
+                    )
                 )
             # A-57: browser-level locale (navigator.language / Intl default
             # locale owned by Chrome, no JS getter replacement for the
             # default-locale surface). The shield's explicit-locale Intl
             # hooks stay — they only rewrite UNspecified-locale calls.
             if self.opts.locale:
-                await self._command(
-                    "Emulation.setLocaleOverride",
-                    {"locale": self.opts.locale},
-                    session_id=session_id,
+                parallel_cmds.append(("Emulation.setLocaleOverride", {"locale": self.opts.locale}))
+            parallel_cmds.append(
+                (
+                    "Emulation.setUserAgentOverride",
+                    {
+                        "userAgent": self.opts.user_agent,
+                        "userAgentMetadata": self.opts.user_agent_metadata,
+                        "acceptLanguage": self.opts.accept_language,
+                    },
                 )
-            await self._command(
-                "Emulation.setUserAgentOverride",
-                {
-                    "userAgent": self.opts.user_agent,
-                    "userAgentMetadata": self.opts.user_agent_metadata,
-                    "acceptLanguage": self.opts.accept_language,
-                },
-                session_id=session_id,
             )
+            if parallel_cmds:
+                await asyncio.gather(
+                    *(self._command(m, p, session_id=session_id) for m, p in parallel_cmds),
+                    return_exceptions=True,
+                )
             # Hunt A-39 / A-55 (the Runtime.enable leak): a LIVE Runtime domain
             # is the CDP signal Cloudflare/DataDome read (the rebrowser-patches
             # project's #1 finding). The domain is enabled ONLY for the bounded
