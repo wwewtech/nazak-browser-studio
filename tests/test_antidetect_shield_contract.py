@@ -423,9 +423,9 @@ def test_a24_unmasked_parameters_follow_the_extension_semantics():
     assert "if (!__extRequested.has(thisArg)) return null;" in src, (
         "the parameter must be null before the extension is requested (A-24)"
     )
-    assert "hookDebugExtension(WebGL2RenderingContext.prototype)" in src, (
+    assert "hookDebugExtension(WebGL2RenderingContext.prototype, __glExt2)" in src, (
         "the getExtension hook must cover the WebGL2 prototype too — it is a different "
-        "prototype, and the host GPU leaked there (A-24)"
+        "prototype, and the host GPU leaked there (A-24; table arg added by A-79)"
     )
     assert "ext.getParameter = makeNative" not in src, (
         "the extension object must keep its native shape — a real "
@@ -973,6 +973,23 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "VisualViewport.prototype" in vv, "the visualViewport layer must be native-shaped (A-70)"
     assert "vvScaleFix" in vv
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
+
+
+def test_a79_webgl_extension_lists_follow_gpu_class():
+    """A-79: getSupportedExtensions used to pass host values through while
+    the renderer identity was spoofed — an impossible GPU combination.
+    The shield must answer the profile-class table (measured stock lists;
+    desktop texture compression only) and refuse unoffered extensions."""
+    src = _generated_js()
+    block = src[src.find("// A-79: extension-list coherence") :][:7000]
+    assert "__glExt1" in block and "__glExt2" in block
+    assert "WEBGL_compressed_texture_s3tc" in block
+    assert "getSupportedExtensions" in block
+    assert "table.indexOf(args[0]) === -1" in block, "unoffered extensions must return null (A-79)"
+    assert "return table.slice()" in block, "a fresh array per call is required (A-79)"
+    # both prototypes are hooked with their own table
+    assert "hookDebugExtension(WebGLRenderingContext.prototype, __glExt1)" in src
+    assert "hookDebugExtension(WebGL2RenderingContext.prototype, __glExt2)" in src
 
 
 def test_a78_proxy_traps_carry_plain_names():

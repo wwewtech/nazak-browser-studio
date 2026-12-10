@@ -1104,11 +1104,61 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // are hooked now. The extension object itself is left untouched (a
         // real WEBGL_debug_renderer_info has no getParameter method — the
         // old code added one, which was itself a tell).
-        const hookDebugExtension = function(proto) {{
+        // A-79: extension-list coherence. The lists are measured from stock
+        // Chrome 158 (ANGLE/D3D11) and varied by vendor class: texture
+        // compression (S3TC/BPTC/RGTC) is a desktop-GPU capability absent
+        // on Apple silicon and Mesa-by-default; everything else follows the
+        // ANGLE feature set. getSupportedExtensions answers the profile's
+        // table fresh per call, and getExtension refuses (null) names the
+        // table does not offer — exactly like a context that lacks them.
+        const __glVendor = {webgl_vendor_json}.toLowerCase();
+        const __glIsApple = __glVendor.includes('apple');
+        const __glIsLinux = !{platform_json}.includes('Win') && !__glIsApple;
+        const __glCommon1 = [
+            'ANGLE_instanced_arrays', 'EXT_blend_minmax', 'EXT_clip_control',
+            'EXT_color_buffer_half_float', 'EXT_depth_clamp', 'EXT_disjoint_timer_query',
+            'EXT_float_blend', 'EXT_frag_depth', 'EXT_polygon_offset_clamp',
+            'EXT_shader_texture_lod', 'EXT_texture_filter_anisotropic',
+            'EXT_texture_mirror_clamp_to_edge', 'EXT_sRGB', 'KHR_parallel_shader_compile',
+            'OES_element_index_uint', 'OES_fbo_render_mipmap', 'OES_standard_derivatives',
+            'OES_texture_float', 'OES_texture_float_linear', 'OES_texture_half_float',
+            'OES_texture_half_float_linear', 'OES_vertex_array_object',
+            'WEBGL_blend_func_extended', 'WEBGL_color_buffer_float',
+            'WEBGL_debug_renderer_info', 'WEBGL_debug_shaders', 'WEBGL_depth_texture',
+            'WEBGL_draw_buffers', 'WEBGL_lose_context', 'WEBGL_multi_draw', 'WEBGL_polygon_mode'
+        ];
+        const __glDesktopTex = [
+            'EXT_texture_compression_bptc', 'EXT_texture_compression_rgtc',
+            'WEBGL_compressed_texture_s3tc', 'WEBGL_compressed_texture_s3tc_srgb'
+        ];
+        const __glExt1 = __glIsApple || __glIsLinux
+            ? __glCommon1.slice()
+            : __glCommon1.concat(__glDesktopTex).sort();
+        const __glCommon2 = [
+            'EXT_clip_control', 'EXT_color_buffer_float', 'EXT_color_buffer_half_float',
+            'EXT_conservative_depth', 'EXT_depth_clamp', 'EXT_disjoint_timer_query_webgl2',
+            'EXT_float_blend', 'EXT_polygon_offset_clamp', 'EXT_render_snorm',
+            'EXT_texture_filter_anisotropic', 'EXT_texture_mirror_clamp_to_edge',
+            'EXT_texture_norm16', 'KHR_parallel_shader_compile',
+            'NV_shader_noperspective_interpolation', 'OES_draw_buffers_indexed',
+            'OES_sample_variables', 'OES_shader_multisample_interpolation',
+            'OES_texture_float_linear', 'OVR_multiview2',
+            'WEBGL_blend_func_extended', 'WEBGL_clip_cull_distance',
+            'WEBGL_debug_renderer_info', 'WEBGL_debug_shaders', 'WEBGL_lose_context',
+            'WEBGL_multi_draw', 'WEBGL_polygon_mode', 'WEBGL_provoking_vertex',
+            'WEBGL_shader_pixel_local_storage', 'WEBGL_stencil_texturing'
+        ];
+        const __glExt2 = __glIsApple || __glIsLinux
+            ? __glCommon2.slice()
+            : __glCommon2.concat(__glDesktopTex).sort();
+        const hookDebugExtension = function(proto, table) {{
             if (!proto || !proto.getExtension) return;
             // Class 2 fix: a Proxy over the NATIVE getExtension.
             __replaceWithProxy(proto, 'getExtension', {{
                 apply: function(target, thisArg, args) {{
+                    if (typeof args[0] === 'string' && table.indexOf(args[0]) === -1) {{
+                        return null;  // not offered by this GPU class (A-79)
+                    }}
                     const ext = __nativeCache.reflectApply(target, thisArg, args);
                     if (args[0] === 'WEBGL_debug_renderer_info' && ext) {{
                         // the context now answers the UNMASKED_* parameters
@@ -1117,10 +1167,17 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     return ext;
                 }}
             }});
+            if (typeof proto.getSupportedExtensions === 'function') {{
+                __replaceWithProxy(proto, 'getSupportedExtensions', {{
+                    apply: function(target, thisArg, args) {{
+                        return table.slice();  // fresh copy per call (A-79)
+                    }}
+                }});
+            }}
         }};
         try {{
-            hookDebugExtension(WebGLRenderingContext.prototype);
-            if (window.WebGL2RenderingContext) hookDebugExtension(WebGL2RenderingContext.prototype);
+            hookDebugExtension(WebGLRenderingContext.prototype, __glExt1);
+            if (window.WebGL2RenderingContext) hookDebugExtension(WebGL2RenderingContext.prototype, __glExt2);
         }} catch(e) {{}}
     }} catch(e) {{}}
         }}
