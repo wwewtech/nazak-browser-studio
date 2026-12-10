@@ -23,6 +23,39 @@ async def human_type(element, text: str):
             await asyncio.sleep(random.uniform(0.2, 0.5))
 
 
+# A-68: cursor continuity across the flow (see youtube_uploader).
+_ig_cursor_pos: dict[int, tuple[float, float]] = {}
+
+
+async def human_click_locator(page: Any, locator: Any) -> bool:
+    """Curved mouse move + trusted click on the locator centre (A-68).
+
+    Falls back to locator.click() only when no bounding box exists.
+    """
+    try:
+        box = await locator.bounding_box()
+    except Exception:
+        box = None
+    if not box:
+        await locator.click()
+        return True
+    tx = float(box["x"]) + float(box["width"]) / 2.0
+    ty = float(box["y"]) + float(box["height"]) / 2.0
+    cx, cy = _ig_cursor_pos.get(id(page), (100.0, 100.0))
+    steps = max(6, min(24, int(((tx - cx) ** 2 + (ty - cy) ** 2) ** 0.5 / 22) + 4))
+    for i in range(1, steps + 1):
+        t = i / steps
+        ease = t * t * (3.0 - 2.0 * t)
+        mx = cx + (tx - cx) * ease + random.uniform(-1.2, 1.2)
+        my = cy + (ty - cy) * ease + random.uniform(-1.2, 1.2)
+        await page.mouse.move(mx, my)
+        await asyncio.sleep(random.uniform(0.006, 0.018))
+    await page.mouse.move(tx, ty)
+    await page.mouse.click(tx, ty)
+    _ig_cursor_pos[id(page)] = (tx, ty)
+    return True
+
+
 async def notify_progress(progress_callback: Callable | None, message: str):
     if not progress_callback:
         return
@@ -176,7 +209,9 @@ class InstagramUploader:
                     )
                 )
                 if await asyncio.wait_for(create_btn.is_visible(), timeout=5.0):
-                    await self._safe_wait(create_btn.click(), timeout=10.0, label="Create button click")
+                    await self._safe_wait(
+                        human_click_locator(page, create_btn), timeout=10.0, label="Create button click"
+                    )
                 else:
                     await self._safe_wait(
                         page.goto("https://www.instagram.com/create/select/", wait_until="domcontentloaded"),
@@ -199,13 +234,13 @@ class InstagramUploader:
                     page.locator("textarea[aria-label*='Write a caption' i], textarea[aria-label*='Caption' i]")
                 )
                 if await asyncio.wait_for(caption_box.is_visible(), timeout=15.0):
-                    await self._safe_wait(caption_box.click(), timeout=10.0, label="caption click")
+                    await self._safe_wait(human_click_locator(page, caption_box), timeout=10.0, label="caption click")
                     await human_type(caption_box, caption)
                     await asyncio.sleep(1.0 * self.delay_scale)
 
                 next_btn = self._first(page.locator("button:has-text('Next')"))
                 if await asyncio.wait_for(next_btn.is_visible(), timeout=10.0):
-                    await self._safe_wait(next_btn.click(), timeout=10.0, label="next button click")
+                    await self._safe_wait(human_click_locator(page, next_btn), timeout=10.0, label="next button click")
                     await asyncio.sleep(2 * self.delay_scale)
 
                 # Audit R3: every step below used to sit under `if is_visible()`, and on
@@ -218,7 +253,7 @@ class InstagramUploader:
                         None,
                         publish_uncertain("Instagram: the Share dialog never appeared, nothing was published"),
                     )
-                await self._safe_wait(share_btn.click(), timeout=15.0, label="share button click")
+                await self._safe_wait(human_click_locator(page, share_btn), timeout=15.0, label="share button click")
                 share_clicked = True
                 await asyncio.sleep(5 * self.delay_scale)
 

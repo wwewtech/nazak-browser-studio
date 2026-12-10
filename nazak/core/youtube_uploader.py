@@ -116,6 +116,38 @@ async def human_type(element, text: str):
             await asyncio.sleep(random.uniform(0.25, 0.55))
 
 
+# A-68: cursor continuity across a whole upload flow… the old code started
+# every HumanCursor.move_to from the fixed default (100, 100), so each
+# trajectory teleported the pointer back to the same corner. Track the
+# last position per page instead.
+_cursor_pos: dict[int, tuple[float, float]] = {}
+
+
+async def human_click_locator(page, locator, *, fallback_click: bool = True) -> bool:
+    """Click a locator via a curved HumanCursor move + trusted mouse click.
+
+    ``locator.click()`` teleports and scrolls instantly — the behavioural
+    tell A-68 removes. Falls back to the locator's own click only when no
+    bounding box is available (element not laid out yet).
+    """
+    try:
+        box = await locator.bounding_box()
+    except Exception:
+        box = None
+    if not box:
+        if fallback_click:
+            await locator.click()
+            return True
+        return False
+    tx = float(box["x"]) + float(box["width"]) / 2.0
+    ty = float(box["y"]) + float(box["height"]) / 2.0
+    cx, cy = _cursor_pos.get(id(page), (100.0, 100.0))
+    await HumanCursor.move_to(page, tx, ty, current_x=cx, current_y=cy)
+    await page.mouse.click(tx, ty)
+    _cursor_pos[id(page)] = (tx, ty)
+    return True
+
+
 class YouTubeUploader:
     """
     Automated uploader executing stealth Shorts uploads via CDP.
@@ -165,8 +197,8 @@ class YouTubeUploader:
                 try:
                     continue_btn = page.locator("button:has-text('Continue'), #continue-button").first
                     if await continue_btn.is_visible(timeout=3000):
-                        await continue_btn.click()
-                        await asyncio.sleep(1.5)
+                        await human_click_locator(page, continue_btn)
+                        await asyncio.sleep(random.uniform(1.2, 1.8))
                 except Exception:
                     pass
 
@@ -174,8 +206,8 @@ class YouTubeUploader:
                 try:
                     close_tip = page.locator("button:has-text('Close'), button:has-text('Dismiss')").first
                     if await close_tip.is_visible(timeout=2000):
-                        await close_tip.click()
-                        await asyncio.sleep(1.0)
+                        await human_click_locator(page, close_tip)
+                        await asyncio.sleep(random.uniform(0.8, 1.3))
                 except Exception:
                     pass
 
@@ -186,20 +218,15 @@ class YouTubeUploader:
                     "button:has-text('Upload videos'), #upload-button, [aria-label*='Upload' i]"
                 ).first
                 if await center_upload.is_visible(timeout=3000):
-                    await center_upload.click()
+                    await human_click_locator(page, center_upload)
                 else:
                     create_btn = page.locator("#create-icon, [aria-label='Create'], button:has-text('CREATE')").first
                     await create_btn.wait_for(state="visible", timeout=20000)
-                    box = await create_btn.bounding_box()
-                    if box:
-                        await HumanCursor.move_to(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-                        await page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-                    else:
-                        await create_btn.click()
-                    await asyncio.sleep(1.5)
+                    await human_click_locator(page, create_btn)
+                    await asyncio.sleep(random.uniform(1.2, 1.9))
 
                     upload_item = page.locator("#text-item-0, tp-yt-paper-item:has-text('Upload videos')").first
-                    await upload_item.click()
+                    await human_click_locator(page, upload_item)
 
                 await asyncio.sleep(2.5)
 
@@ -216,7 +243,7 @@ class YouTubeUploader:
                 # 4. Fill Title
                 title_box = page.locator("#title-textarea #textbox, [aria-label*='title' i]").first
                 await title_box.wait_for(state="visible", timeout=25000)
-                await title_box.click()
+                await human_click_locator(page, title_box)
                 await page.keyboard.press("Control+A")
                 await page.keyboard.press("Backspace")
                 await asyncio.sleep(0.5)
@@ -226,39 +253,39 @@ class YouTubeUploader:
                 # 5. Fill Description
                 desc_box = page.locator("#description-textarea #textbox, [aria-label*='description' i]").first
                 if await desc_box.is_visible():
-                    await desc_box.click()
+                    await human_click_locator(page, desc_box)
                     await human_type(desc_box, description)
-                    await asyncio.sleep(1.0)
+                    await asyncio.sleep(random.uniform(0.8, 1.4))
 
                 # 6. Select "Not Made for Kids"
                 not_kids_radio = page.locator(
                     "tp-yt-paper-radio-button[name='VIDEO_MADE_FOR_KIDS_NOT_MFK'], [name='VIDEO_MADE_FOR_KIDS_NOT_MFK']"
                 ).first
                 if await not_kids_radio.is_visible():
-                    await not_kids_radio.click()
-                    await asyncio.sleep(1.0)
+                    await human_click_locator(page, not_kids_radio)
+                    await asyncio.sleep(random.uniform(0.8, 1.4))
 
                 await notify_progress(progress_callback, "Advancing visibility steps...")
 
                 # 7. Advance through Next buttons (Elements, Checks, Visibility)
                 for _step_idx in range(3):
                     next_btn = page.locator("#next-button").first
-                    await next_btn.click()
-                    await asyncio.sleep(2.0)
+                    await human_click_locator(page, next_btn)
+                    await asyncio.sleep(random.uniform(1.6, 2.4))
 
                 # 8. Set to "Public"
                 await notify_progress(progress_callback, "Setting public visibility...")
 
                 public_radio = page.locator("tp-yt-paper-radio-button[name='PUBLIC'], [name='PUBLIC']").first
                 await public_radio.wait_for(state="visible", timeout=15000)
-                await public_radio.click()
-                await asyncio.sleep(1.5)
+                await human_click_locator(page, public_radio)
+                await asyncio.sleep(random.uniform(1.2, 1.9))
 
                 # 9. Click PUBLISH / DONE
                 await notify_progress(progress_callback, "Publishing video...")
 
                 done_btn = page.locator("#done-button").first
-                await done_btn.click()
+                await human_click_locator(page, done_btn)
                 publish_clicked = True
                 await asyncio.sleep(5)
 
