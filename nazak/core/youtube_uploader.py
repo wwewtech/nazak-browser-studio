@@ -19,7 +19,9 @@ logger = logging.getLogger(__name__)
 
 def ensure_async_playwright():
     try:
-        from playwright.async_api import async_playwright
+        # A-55: patched driver, default addBinding mode (no permanent
+        # Runtime.enable — see instagram_uploader.ensure_async_playwright).
+        from rebrowser_playwright.async_api import async_playwright
     except ModuleNotFoundError as exc:  # pragma: no cover - exercised by dependency guard
         raise RuntimeError(
             "Playwright is not installed. Install the browser automation dependency before using YouTube uploads."

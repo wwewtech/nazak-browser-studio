@@ -47,7 +47,11 @@ dependencies = [
     "PyQt6-Fluent-Widgets>=1.7.0",
     "rich>=13.7.0",
     "websockets>=12.0",
-    "playwright>=1.45.0",
+    # A-55: patched Playwright driver (rebrowser-patches). Default
+    # REBROWSER_PATCHES_RUNTIME_FIX_MODE=addBinding avoids the permanent
+    # Runtime.enable that stock playwright leaves on every attached page.
+    # Pinned to the tested build — do not float to an arbitrary driver.
+    "rebrowser-playwright==1.64.102",
     "cryptography>=42.0.0",
     # zoneinfo needs the IANA database as a wheel on Windows (CI/test runners):
     # without it ZoneInfo() silently falls back and DST-aware offsets go stale.

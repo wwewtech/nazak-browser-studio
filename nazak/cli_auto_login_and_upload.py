@@ -13,7 +13,8 @@ import asyncio
 import json
 import time
 
-from playwright.async_api import async_playwright
+# A-55: patched driver, default addBinding mode (no permanent Runtime.enable).
+from rebrowser_playwright.async_api import async_playwright
 
 from nazak.config import DATA_DIR, EXTENSIONS_DIR, PROFILES_DIR, PROFILES_FILE
 from nazak.core.account_provisioner import AccountProvisioner, generate_totp_rfc6238

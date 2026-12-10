@@ -294,6 +294,15 @@ class InjectorOptions:
     proxy_username: str | None = None
     proxy_password: str | None = None
     stealth_source: str = ""
+    # A-56/A-57: browser-owned fingerprint state. ``Emulation.
+    # setDeviceMetricsOverride`` with width=0/height=0 sets ONLY the physical
+    # screen size + DPR (viewport untouched); ``setLocaleOverride`` sets the
+    # browser locale. Zero values disable the respective override.
+    locale: str = ""
+    screen_width: int = 0
+    screen_height: int = 0
+    device_pixel_ratio: float = 0.0
+    mobile: bool = False
     # Audit fix P0-2: owner profile + gesture sink for the synchronizer.
     # Anti-detect (F-05): the window binding name is randomized per profile
     # (see random_sync_binding_name); a static name was a dictionary-lookup
@@ -375,7 +384,9 @@ class StealthInjector:
         else:
             for session_id, is_page in list(self._session_is_page.items()):
                 if is_page:
-                    asyncio.ensure_future(self._command("Runtime.disable", {}, session_id=session_id))
+                    # A-55: the binding never needs a live Runtime domain;
+                    # explicitly removing it guarantees no session keeps one.
+                    asyncio.ensure_future(self._remove_sync_binding(session_id))
 
     def request_stop(self) -> None:
         """Thread-safe-ish stop request (must run on the injector loop)."""
@@ -535,13 +546,42 @@ class StealthInjector:
                 self._sync_session_by_target[target_id] = session_id
         await self._apply_session(session_id)
 
+    async def _collect_runtime_contexts(self, session_id: str, settle_sec: float = 0.05) -> None:
+        """Bounded Runtime.enable window that only harvests context IDs (A-55).
+
+        ``Runtime.enable`` replays ``executionContextCreated`` for every
+        existing context. A short settle lets those events land in the pump
+        loop, then the domain is disabled immediately. The permanent-domain
+        leak the rebrowser detector family reads is the *continuous* enabled
+        state, not this sub-second burst (measured live on Chrome 158:
+        contexts replay, evaluate works with the domain off, and
+        ``bindingCalled`` is delivered with Runtime disabled).
+        """
+        await self._command("Runtime.enable", {}, session_id=session_id)
+        if settle_sec > 0:
+            await asyncio.sleep(settle_sec)
+        await self._command("Runtime.disable", {}, session_id=session_id)
+
     async def _enable_sync_binding(self, session_id: str) -> None:
-        """Install/reinstall the transport required by a live synchronizer."""
+        """Install/reinstall the transport required by a live synchronizer.
+
+        A-55: ``Runtime.addBinding`` does NOT require a live Runtime domain
+        (verified live: ``bindingCalled`` arrives after ``Runtime.disable``
+        and after navigation once the binding is re-added). The binding is
+        installed and hidden, and Runtime is left DISABLED — the old code
+        left it enabled for the page's whole lifetime (runtimeEnableLeak).
+        Context validation needs known context IDs though, so a bounded
+        enable/disable burst harvests them first.
+        """
         if not self.opts.event_sink:
             return
-        await self._command("Runtime.enable", {}, session_id=session_id)
+        await self._collect_runtime_contexts(session_id)
         await self._command("Runtime.addBinding", {"name": self._binding_name}, session_id=session_id)
         await self._hide_binding(session_id)
+
+    async def _remove_sync_binding(self, session_id: str) -> None:
+        """Drop the binding global when the synchronizer sink goes away."""
+        await self._command("Runtime.removeBinding", {"name": self._binding_name}, session_id=session_id)
 
     async def _hide_binding(self, session_id: str) -> None:
         """Make the CDP binding undetectable to window-scanning detectors.
@@ -626,13 +666,11 @@ class StealthInjector:
         if not src:
             return
         try:
-            # Hunt A-39 (the Runtime.enable leak): the worker session never
-            # carries a binding (the synchronizer binds top-level pages
-            # only), so its Runtime domain is always enabled strictly for
-            # the one-shot context burst, then disabled — the CDP signal
-            # Cloudflare/DataDome read stays closed.
-            await self._command("Runtime.enable", {}, session_id=session_id)
-            await self._command("Runtime.disable", {}, session_id=session_id)
+            # Hunt A-39 / A-55 (the Runtime.enable leak): the worker session
+            # never carries a binding, and like every other session it gets
+            # only the bounded context burst — the domain is off before the
+            # one-shot evaluate runs.
+            await self._collect_runtime_contexts(session_id, settle_sec=0.0)
             res = await self._command(
                 "Runtime.evaluate",
                 {"expression": src, "returnByValue": True, "awaitPromise": False},
@@ -670,6 +708,36 @@ class StealthInjector:
                     {"timezoneId": self.opts.timezone},
                     session_id=session_id,
                 )
+            # A-56: native screen/DPR. width=0/height=0 keeps the real
+            # viewport (innerWidth/innerHeight stay the window's own); only
+            # screenWidth/screenHeight + deviceScaleFactor are overridden,
+            # so Chrome itself reports the profile's physical screen and
+            # DPR instead of JS getter proxies. The shield keeps avail*,
+            # colour depth and the derived window geometry (A-11), which
+            # CDP does not cover.
+            if self.opts.screen_width > 0 and self.opts.screen_height > 0:
+                await self._command(
+                    "Emulation.setDeviceMetricsOverride",
+                    {
+                        "width": 0,
+                        "height": 0,
+                        "deviceScaleFactor": float(self.opts.device_pixel_ratio or 1.0),
+                        "mobile": bool(self.opts.mobile),
+                        "screenWidth": int(self.opts.screen_width),
+                        "screenHeight": int(self.opts.screen_height),
+                    },
+                    session_id=session_id,
+                )
+            # A-57: browser-level locale (navigator.language / Intl default
+            # locale owned by Chrome, no JS getter replacement for the
+            # default-locale surface). The shield's explicit-locale Intl
+            # hooks stay — they only rewrite UNspecified-locale calls.
+            if self.opts.locale:
+                await self._command(
+                    "Emulation.setLocaleOverride",
+                    {"locale": self.opts.locale},
+                    session_id=session_id,
+                )
             await self._command(
                 "Emulation.setUserAgentOverride",
                 {
@@ -679,22 +747,15 @@ class StealthInjector:
                 },
                 session_id=session_id,
             )
-            # Hunt A-39 (the Runtime.enable leak): a LIVE Runtime domain is the
-            # CDP signal Cloudflare/DataDome read (the rebrowser-patches
-            # project's #1 finding — "used by all major anti-bot software";
-            # the page observes it through the console-API/stack channels).
-            # The domain is enabled ONLY while a feature needs it:
-            #   - the one-shot executionContextCreated burst (the context map
-            #     for binding validation) is collected inside an
-            #     enable->immediate-disable window (their mode 3, validated
-            #     live: the context map fills and the shield keeps working
-            #     with the domain off);
-            #   - a synchronizer event_sink needs the domain to stay ON
-            #     (Runtime.bindingCalled is gated on Runtime.enable) — the
-            #     window stays open only for sessions that carry a binding.
-            await self._command("Runtime.enable", {}, session_id=session_id)
-            if not self.opts.event_sink:
-                await self._command("Runtime.disable", {}, session_id=session_id)
+            # Hunt A-39 / A-55 (the Runtime.enable leak): a LIVE Runtime domain
+            # is the CDP signal Cloudflare/DataDome read (the rebrowser-patches
+            # project's #1 finding). The domain is enabled ONLY for the bounded
+            # context-collection burst and disabled right after — for EVERY
+            # session, including synchronizer ones: measured live on Chrome
+            # 158, Runtime.bindingCalled is delivered with the domain OFF, so
+            # no session needs it permanently (the A-39 premise that
+            # bindingCalled is gated on Runtime.enable was wrong).
+            await self._collect_runtime_contexts(session_id)
             # Anti-detect (F-05): per-profile random binding name.
             # Hunt A-15: the binding is an ENUMERABLE own property of the
             # window, so `Object.keys(window)` revealed it (measured: the real
@@ -806,7 +867,7 @@ class StealthInjector:
         if not session_id:
             return
         src = self.opts.stealth_source
-        if not src:
+        if not src and not self.opts.event_sink:
             return
         doc_key = self._pending_nav_docs.pop(session_id, None)
         key = (session_id, doc_key or "")
@@ -824,14 +885,22 @@ class StealthInjector:
         cdpBindingGlobals detector again in the new document. Guarded by the
         event_sink because without it no binding was ever installed
         (``_apply_session`` 645-647).
+
+        A-55: navigation also drops the binding (Chrome clears it when the
+        new document has no live Runtime) and invalidates the old context
+        map entries. ``_enable_sync_binding`` re-adds the binding and its
+        bounded context burst repopulates ``_contexts`` for the new main
+        world — otherwise ``binding_event_allowed`` rejects real gestures
+        as ``unknown-context``.
         """
         try:
-            await self._command(
-                "Runtime.evaluate",
-                {"expression": src, "awaitPromise": False, "returnByValue": False},
-                session_id=session_id,
-            )
-            self.reinjections_applied += 1
+            if src:
+                await self._command(
+                    "Runtime.evaluate",
+                    {"expression": src, "awaitPromise": False, "returnByValue": False},
+                    session_id=session_id,
+                )
+                self.reinjections_applied += 1
             if self.opts.event_sink:
                 await self._enable_sync_binding(session_id)
             if self.sync_client_source:
@@ -1055,6 +1124,17 @@ def start_stealth_injector(
                 proxy_username=getattr(proxy, "username", None),
                 proxy_password=getattr(proxy, "password", None),
                 stealth_source=stealth_src,
+                # A-56/A-57: native screen/DPR/locale from the same profile
+                # the shield is generated from (single source of truth).
+                locale=str(
+                    (getattr(fingerprint, "languages", []) or [""])[0] or getattr(fingerprint, "language", "") or ""
+                )
+                .split(";")[0]
+                .strip(),
+                screen_width=int(getattr(fingerprint, "screen_width", 0) or 0),
+                screen_height=int(getattr(fingerprint, "screen_height", 0) or 0),
+                device_pixel_ratio=float(getattr(fingerprint, "device_pixel_ratio", 0.0) or 0.0),
+                mobile=bool(getattr(fingerprint, "mobile", False)),
                 profile_id=profile_id,
                 event_sink=event_sink,
                 # Hunt S-02: use the SAME name drawn on the handle above — the

@@ -52,6 +52,10 @@ core_packages = [
     'PyQt6'
 ]
 
+# A-55: collect the patched driver — collecting only stock `playwright`
+# would silently ship the unpatched Runtime.enable driver in the exe.
+core_packages.append('rebrowser_playwright')
+
 for pkg in core_packages:
     pkg_datas, pkg_binaries, pkg_hidden = collect_all(pkg)
     datas += pkg_datas

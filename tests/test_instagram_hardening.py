@@ -348,12 +348,13 @@ def _install_fake_playwright(monkeypatch, browser):
     def fake_async_playwright():
         return _AsyncPlaywrightContext(_FakePlaywright(browser))
 
-    playwright_mod = ModuleType("playwright")
-    async_api_mod = ModuleType("playwright.async_api")
+    # A-55: production imports rebrowser_playwright now.
+    playwright_mod = ModuleType("rebrowser_playwright")
+    async_api_mod = ModuleType("rebrowser_playwright.async_api")
     async_api_mod.async_playwright = fake_async_playwright
     playwright_mod.async_api = async_api_mod
-    monkeypatch.setitem(sys.modules, "playwright", playwright_mod)
-    monkeypatch.setitem(sys.modules, "playwright.async_api", async_api_mod)
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright", playwright_mod)
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright.async_api", async_api_mod)
 
 
 def test_instagram_uploader_success_path_with_fake_browser(monkeypatch):

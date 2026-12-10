@@ -103,12 +103,13 @@ def test_r3b_pump_marks_session_inactive_and_records_error(monkeypatch):
     def _boom(*_args, **_kwargs):
         raise RuntimeError("no playwright")
 
-    fake_pkg = types.ModuleType("playwright")
-    fake_sync = types.ModuleType("playwright.sync_api")
+    # A-55: production imports rebrowser_playwright now — mock that namespace.
+    fake_pkg = types.ModuleType("rebrowser_playwright")
+    fake_sync = types.ModuleType("rebrowser_playwright.sync_api")
     fake_sync.sync_playwright = _boom  # type: ignore[attr-defined]
     fake_pkg.sync_api = fake_sync  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "playwright", fake_pkg)
-    monkeypatch.setitem(sys.modules, "playwright.sync_api", fake_sync)
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright", fake_pkg)
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright.sync_api", fake_sync)
 
     mgr._mirror_pump(session)
     assert session.active is False
@@ -318,7 +319,11 @@ def test_r3b_no_branded_page_visible_markers_anywhere():
     assert "__nse_c" not in injected
     assert "Object.defineProperty(window," not in injected
     assert "Object.defineProperty(binding, key" in injected
-    assert "Symbol.for(" in injected
+    # A-61: an ordinary Symbol(), never Symbol.for(token) — the registry form
+    # publishes the guard token via Symbol.keyFor.
+    assert "Symbol.for(" not in injected
+    assert "Symbol('nse')" in injected
+    assert "__nseSyncState" in injected
 
 
 def test_r3b_generated_stealth_js_has_no_branded_marker(tmp_path):

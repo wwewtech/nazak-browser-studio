@@ -147,13 +147,13 @@ def test_r3_account_login_with_unknown_id_does_not_pick_another_profile(monkeypa
     """R3-08: промах по id не должен логинить «первый попавшийся» профиль."""
     import types
 
-    # cli_auto_login_and_upload импортирует playwright на уровне модуля
-    fake_pkg = types.ModuleType("playwright")
-    fake_api = types.ModuleType("playwright.async_api")
+    # cli_auto_login_and_upload импортирует rebrowser_playwright на уровне модуля (A-55)
+    fake_pkg = types.ModuleType("rebrowser_playwright")
+    fake_api = types.ModuleType("rebrowser_playwright.async_api")
     fake_api.async_playwright = lambda *a, **k: None
     fake_pkg.async_api = fake_api
-    monkeypatch.setitem(sys.modules, "playwright", fake_pkg)
-    monkeypatch.setitem(sys.modules, "playwright.async_api", fake_api)
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright", fake_pkg)
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright.async_api", fake_api)
 
     from nazak.cli_auto_login_and_upload import run_live_flow
     from nazak.config import PROFILES_DIR, PROFILES_FILE

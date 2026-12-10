@@ -33,7 +33,10 @@ async def notify_progress(progress_callback: Callable | None, message: str):
 
 def ensure_async_playwright():
     try:
-        from playwright.async_api import async_playwright
+        # A-55: the patched driver (default addBinding mode — no permanent
+        # Runtime.enable). Stock playwright re-opens the Runtime leak the
+        # raw injector just closed.
+        from rebrowser_playwright.async_api import async_playwright
     except ModuleNotFoundError as exc:  # pragma: no cover - exercised by environment guard in CI
         raise RuntimeError(
             "Playwright is not installed. Install the browser automation dependency before using Instagram uploads."

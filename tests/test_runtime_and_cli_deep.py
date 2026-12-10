@@ -1081,8 +1081,9 @@ def test_page_session_open_failure_and_batch_warmup_formatting(monkeypatch):
         return None
 
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
-    monkeypatch.setitem(sys.modules, "playwright", None)
-    monkeypatch.setitem(sys.modules, "playwright.async_api", None)
+    # A-55: warmup imports rebrowser_playwright now.
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright", None)
+    monkeypatch.setitem(sys.modules, "rebrowser_playwright.async_api", None)
 
     session = warmup._PageSession()
     assert asyncio.run(session.open("http://127.0.0.1:1")) is False, "a failed attach was reported as success"

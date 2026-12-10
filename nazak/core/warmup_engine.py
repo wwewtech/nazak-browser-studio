@@ -55,7 +55,9 @@ class _PageSession:
         if self.page is not None:
             return True
         try:
-            from playwright.async_api import async_playwright
+            # A-55: patched driver in default addBinding mode (no permanent
+            # Runtime.enable on the warmup page).
+            from rebrowser_playwright.async_api import async_playwright
 
             self._pw = await async_playwright().start()
             self._browser = await self._pw.chromium.connect_over_cdp(http_endpoint)

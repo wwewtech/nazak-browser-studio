@@ -50,12 +50,26 @@ SYNC_CLIENT_JS_TEMPLATE = """
 (() => {{
   const binding = window[{binding}];
   if (typeof binding !== 'function') return;
-  const key = Symbol.for({guard_key});
-  const current = binding[key];
+  // A-61: an ordinary Symbol, NOT the registry form — that one publishes
+  // the token process-wide where page code can recover it via keyFor.
+  // Reinstall finds prior state by scanning own symbols.
+  const findState = (fn) => {{
+    try {{
+      for (const k of Object.getOwnPropertySymbols(fn)) {{
+        const s = fn[k];
+        if (s && s.__nseSyncState === true) return {{key: k, state: s}};
+      }}
+    }} catch (e) {{}}
+    return null;
+  }};
+  const prior = findState(binding);
+  const key = Symbol('nse');
+  const current = prior ? prior.state : null;
   if (current && current.binding === binding && !current.disposed) return;
+  if (prior) {{ try {{ delete binding[prior.key]; }} catch (e) {{}} }}
   if (current && typeof current.dispose === 'function') current.dispose();
 
-  const state = {{binding, disposed: false, dispose: null}};
+  const state = {{binding, disposed: false, dispose: null, __nseSyncState: true}};
   const send = (type, data) => {{
     try {{
       if (!state.disposed) {{
@@ -103,14 +117,23 @@ def sync_client_js(binding_name: str, guard_key: str | None = None) -> str:
 
 
 def dispose_sync_client_js(binding_name: str, guard_key: str) -> str:
-    """Dispose only the listeners belonging to this synchronizer session."""
+    """Dispose only the listeners belonging to this synchronizer session.
+
+    A-61: state is found by scanning own symbols for the marker (the guard
+    token no longer lives in the global Symbol registry; ``guard_key`` is
+    kept in the signature for call-site compatibility).
+    """
     return f"""
 (() => {{
   const binding = window[{json.dumps(binding_name)}];
   if (typeof binding !== 'function') return;
-  const key = Symbol.for({json.dumps(guard_key)});
-  const state = binding[key];
-  if (state && typeof state.dispose === 'function') state.dispose();
+  for (const key of Object.getOwnPropertySymbols(binding)) {{
+    const state = binding[key];
+    if (state && state.__nseSyncState === true && typeof state.dispose === 'function') {{
+      state.dispose();
+      break;
+    }}
+  }}
 }})();
 """
 
@@ -120,6 +143,69 @@ def _jittered_point(x: float, y: float, jitter_px: int) -> tuple[int, int]:
     if jitter_px <= 0:
         return int(x), int(y)
     return int(x) + random.randint(-jitter_px, jitter_px), int(y) + random.randint(-jitter_px, jitter_px)
+
+
+def _bezier_path(start: tuple[float, float], end: tuple[float, float], humanize: bool = True) -> list[tuple[int, int]]:
+    """Curved pointer path from ``start`` to ``end`` (A-59; pure, unit-testable).
+
+    Quadratic Bezier with a perpendicular-offset control point, ease-in-out
+    parameterisation, a step count derived from distance, and sub-pixel
+    jitter on intermediate points. The final point is EXACTLY ``end``.
+    Without ``humanize`` a short fixed linear walk is returned (the
+    deterministic mode used by tests / jitter-off sessions).
+    """
+    x0, y0 = float(start[0]), float(start[1])
+    x1, y1 = float(end[0]), float(end[1])
+    dist = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+    if dist < 1.0:
+        return [(int(x1), int(y1))]
+    if not humanize:
+        steps = 5
+        return [(int(x0 + (x1 - x0) * (i / steps)), int(y0 + (y1 - y0) * (i / steps))) for i in range(1, steps + 1)]
+    steps = max(6, min(28, int(dist / 18) + 6))
+    # Control point: midpoint pushed perpendicular to the travel direction.
+    mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    dx, dy = x1 - x0, y1 - y0
+    length = dist or 1.0
+    perp_x, perp_y = -dy / length, dx / length
+    offset = random.uniform(0.06, 0.22) * dist * random.choice((-1.0, 1.0))
+    cx, cy = mx + perp_x * offset, my + perp_y * offset
+    points: list[tuple[int, int]] = []
+    for i in range(1, steps + 1):
+        t_raw = i / steps
+        # Ease-in-out (smoothstep) so velocity peaks mid-travel.
+        t = t_raw * t_raw * (3.0 - 2.0 * t_raw)
+        u = 1.0 - t
+        px = u * u * x0 + 2.0 * u * t * cx + t * t * x1
+        py = u * u * y0 + 2.0 * u * t * cy + t * t * y1
+        if i < steps:
+            px += random.uniform(-0.6, 0.6)
+            py += random.uniform(-0.6, 0.6)
+            points.append((round(px), round(py)))
+        else:
+            points.append((int(x1), int(y1)))
+    return points
+
+
+def _page_visible_and_focused(page: Any) -> bool:
+    """A-60 gate: trusted input only into a visible, focused document.
+
+    Returns True when the page reports ``visibilityState === 'visible'``
+    and ``document.hasFocus()``. An explicit hidden/unfocused answer is
+    fail-closed: dispatching trusted pointer/key events into a hidden
+    document is a hard automation signal, and focus emulation is not an
+    acceptable workaround (it creates the hidden+focused contradiction
+    detectors score). A probe that cannot produce a dict at all (fakes in
+    unit tests, a page mid-teardown) is treated as unverifiable and
+    allowed — real Playwright pages always answer with a dict here.
+    """
+    try:
+        state = page.evaluate("() => ({v: document.visibilityState, f: document.hasFocus()})")
+    except Exception:
+        return True
+    if not isinstance(state, dict):
+        return True
+    return state.get("v") == "visible" and bool(state.get("f"))
 
 
 _KEY_PRESS_FALLBACK = {
@@ -183,6 +269,10 @@ class SynchronizerSession:
         # user had started in the meantime — closing its pages and stopping
         # its Playwright driver. A dying session can now only clean up itself.
         self.worker_pages: dict[str, dict[str, Any]] = {}
+        # A-59: last cursor position per worker page object (id(page) ->
+        # (x, y)) so replicated pointer paths start where the previous
+        # gesture ended, not at (0,0) every time.
+        self.cursor_positions: dict[int, tuple[float, float]] = {}
         self.worker_pw_driver: Any = None
         self.sync_binding_name = ""
         self.sync_guard_key = "".join(random.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(32))
@@ -409,8 +499,10 @@ class SynchronizerManager:
 
         async def _install() -> None:
             # Import inside try: without playwright the thread must not die from an
-            # unhandled exception (audit R3-round2).
-            from playwright.async_api import async_playwright
+            # unhandled exception (audit R3-round2). A-55: patched driver in
+            # default addBinding mode — stock playwright would re-enable the
+            # Runtime domain on the master page we are about to measure.
+            from rebrowser_playwright.async_api import async_playwright
 
             endpoint = cdp_info.get("http_endpoint") if isinstance(cdp_info, dict) else None
             if not endpoint:
@@ -497,7 +589,9 @@ class SynchronizerManager:
             # Audit R3-round2: import inside try — a missing playwright must be
             # recorded as the session's last_error rather than as an unhandled
             # thread exception (pytest turns that into a test failure).
-            from playwright.sync_api import sync_playwright
+            # A-55: patched driver, default addBinding mode (no permanent
+            # Runtime.enable on worker pages).
+            from rebrowser_playwright.sync_api import sync_playwright
 
             with sync_playwright() as pw:
                 while session.active:
@@ -605,7 +699,8 @@ class SynchronizerManager:
         if not need_attach:
             return {wid: worker_pages[wid] for wid in worker_ids if wid in worker_pages}
 
-        from playwright.sync_api import sync_playwright
+        # A-55: patched driver, default addBinding mode.
+        from rebrowser_playwright.sync_api import sync_playwright
 
         if browser is None:
             # Lazily start a private Playwright driver only when some worker
@@ -701,20 +796,35 @@ class SynchronizerManager:
         """Mirror one master gesture onto a worker page (sync Playwright)."""
         etype = str(event.get("type", ""))
         jitter = session.coordinate_jitter_px if session.humanize_jitter else 0
+        # A-60: never send trusted input into a hidden document. A page
+        # object that cannot answer the visibility probe at all (fakes in
+        # unit tests) is allowed through — real Playwright pages always can.
+        # The gate failures are counted on the session for observability.
+        if hasattr(page, "evaluate") and etype in ("click", "keydown", "scroll"):
+            try:
+                if not _page_visible_and_focused(page):
+                    session.dropped_events += 1
+                    logger.debug("sync dispatch skipped (%s): worker document not visible/focused (A-60)", etype)
+                    return False
+            except Exception:
+                pass
         try:
             if etype == "click":
                 x, y = _jittered_point(float(event.get("x", 0)), float(event.get("y", 0)), jitter)
                 button = str(event.get("button", "left"))
-                # Anti-detect (audit F-13): a click without a prior mouse move is
-                # a "teleport click" — the pointer lands at coordinates it never
-                # travelled to, which behavioural ML flags instantly. Walk a few
-                # interpolation steps toward the target before pressing.
+                # Anti-detect (audit F-13 / A-59): a click without a prior
+                # mouse move is a "teleport click". The old walk was five
+                # fixed linear steps from (0,0) every time; now the path
+                # starts from this worker's LAST cursor position, curves
+                # (quadratic Bezier), eases in-out and lands exactly.
                 try:
-                    steps = 5
-                    for i in range(1, steps + 1):
-                        t = i / steps
-                        page.mouse.move(int(x * t), int(y * t))
-                        time.sleep(0.004)
+                    start = session.cursor_positions.get(id(page), (0.0, 0.0))
+                    path = _bezier_path(start, (float(x), float(y)), humanize=session.humanize_jitter)
+                    for px, py in path:
+                        page.mouse.move(px, py)
+                        if session.humanize_jitter:
+                            time.sleep(random.uniform(0.004, 0.016))
+                    session.cursor_positions[id(page)] = (float(x), float(y))
                 except Exception:
                     pass
                 page.mouse.click(int(x), int(y), button=button if button in ("left", "right", "middle") else "left")

@@ -584,7 +584,9 @@ class AccountProvisioner:
         """
         import asyncio
 
-        from playwright.async_api import async_playwright
+        # A-55: patched driver, default addBinding mode (no permanent
+        # Runtime.enable on the provisioned page).
+        from rebrowser_playwright.async_api import async_playwright
 
         notes = {}
         if profile.google.notes:
