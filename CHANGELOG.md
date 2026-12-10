@@ -2,9 +2,9 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-55…A-61 Hardening Implementation
+## Unreleased — A-55…A-67 Hardening Implementation
 
-Suite: **1125 passed, 6 deselected** (1131 collected). This entry lands the fixes the v1.15.5 audit scoped; each item below is implemented with regression tests and, where a browser surface is involved, a real-Chrome raw-CDP probe (no Playwright in the measuring harness).
+Suite: **1131 passed, 6 deselected** (1137 collected). This entry lands the fixes the v1.15.5 audit scoped; each item below is implemented with regression tests and, where a browser surface is involved, a real-Chrome raw-CDP probe (no Playwright in the measuring harness).
 
 - **A-55 (P0) — Runtime exposure closed across the whole transport.** The raw injector no longer leaves `Runtime` enabled: `Runtime.addBinding` is installed after a bounded enable→disable context burst and the domain stays OFF for every session (live-measured on Chrome 158: `bindingCalled` is delivered with Runtime disabled, and re-`addBinding` after navigation — without enable — restores delivery). Post-navigation re-injection refreshes the context map, so gestures are not rejected as `unknown-context`. Production Playwright imports (synchronizer, warmup, provisioner, uploaders, CLI) moved to the patched `rebrowser_playwright==1.64.102` in its default `addBinding` mode; `pyproject.toml`, `requirements.txt` and `NazakBrowserStudio.spec` collect the patched driver so the packaged exe cannot silently ship the stock one.
 - **A-58 (P1) — `matchMedia` returns genuine `MediaQueryList` objects.** The native function always runs first; only the instance's `matches` is shadowed when the profile must answer differently (light scheme, no reduced-motion, profile DPR with min/max/exact semantics). Prototype, `media`, listeners and dispatch stay native; compound queries keep native semantics.
@@ -13,6 +13,11 @@ Suite: **1125 passed, 6 deselected** (1131 collected). This entry lands the fixe
 - **A-59 (P2) — synchronizer cursor paths.** Replicated clicks now start from the worker's last cursor position, follow a quadratic-Bezier path with distance-derived steps and ease-in-out timing, and land exactly on target (replacing five fixed linear steps from `(0,0)`).
 - **A-60 (P1) — no trusted input into hidden documents.** Before dispatch the worker page must report `visibilityState === 'visible'` and `document.hasFocus()`; skips are counted on the session. Focus emulation is deliberately not used.
 - **A-61 (P2) — guard state leaves the global Symbol registry.** The synchronizer client uses an ordinary `Symbol` plus an own-symbol scan for prior state; `Symbol.keyFor` can no longer recover the token.
+- **A-62 (P1) — loopback guard covers every programmatic channel.** The F-18 port-scan shield used to hook only `fetch`; `WebSocket`, `EventSource` and `navigator.sendBeacon` could still reach `127.0.0.1:<cdp-port>/devtools` and confirm CDP automation. All four channels now share one scheme-agnostic guard.
+- **A-63 (P1) — native-shaped geolocation/fonts + permission coherence.** `getCurrentPosition`/`watchPosition` return fresh `GeolocationPosition` instances (native-shaped layer, per-call timestamps, increasing watch ids) instead of one shared plain-object literal; `queryLocalFonts` rebuilds fresh `FontData` instances per call. `permissions.query()` and `Notification.permission` now agree with the spoofed geolocation/media surfaces instead of reporting host state.
+- **A-64 (P1) — WebRTC trickle candidates scrubbed.** Candidates arriving via `icecandidate` listeners (which bypass createOffer/setLocalDescription) are sanitized before page handlers see them; a fully-host candidate degrades to a documentation-range relay-shaped stub instead of a construct-to-null TypeError.
+- **A-65 (P1) — synchronizer input + warmup consent are trusted.** The `input` replication branch now goes through the A-60 visibility gate and `page.keyboard.type` (real InputEvents) instead of a direct DOM value assignment; warmup's cookie-consent click uses a curved mouse move + trusted click on the located centre instead of `el.click()`, and inter-step pauses are jittered.
+- **A-67 (P2) — fractional pointer coordinates.** Synchronizer Bezier intermediate points stay fractional (AgentCake whole-pixel rule at DPR≥2); only the landing point is exact.
 
 ## v1.15.5 — External Anti-Detect Research & Hardening Roadmap (2026-11-24)
 
