@@ -975,6 +975,17 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a73_launch_switches_carry_no_automation_tells():
+    """A-73 (rebrowser Oct-2026 detector wave): the page-detectable launch
+    switches are --disable-popup-blocking, --disable-ipc-flooding-protection
+    and ThirdPartyStoragePartitioning in --disable-features, plus
+    MediaRouter disabling (Patchright #256). None may reach Chrome.
+    Measured clean in launcher; this pins it."""
+    launcher = (REPO_ROOT / "nazak" / "core" / "browser_launcher.py").read_text(encoding="utf-8")
+    for tell in ("disable-popup-blocking", "disable-ipc-flooding-protection", "ThirdPartyStoragePartitioning", "MediaRouter", "--enable-automation", "--headless"):
+        assert tell not in launcher, f"automation launch tell present: {tell} (A-73)"
+
+
 def test_a72_attach_applies_independent_overrides_concurrently():
     """A-72: with waitForDebuggerOnStart the target is frozen until the
     injector releases it, so sequential CDP round-trips are measurable
