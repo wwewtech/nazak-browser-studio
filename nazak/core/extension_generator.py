@@ -947,6 +947,35 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // The available AREA's origin must match the window's position.
         __replaceGetterWithProxy(Screen.prototype, 'availLeft', fakeAvailLeft);
         __replaceGetterWithProxy(Screen.prototype, 'availTop', fakeAvailTop);
+
+        // A-70 (live-measured): visualViewport kept reporting the REAL
+        // viewport (1427x807) while innerWidth/Height were spoofed to the
+        // derived fake (1222x620) — a one-line coherence break. Replace
+        // the object with a native-shaped layer: width/height follow the
+        // fake inner size, scale is rescaled by the same ratio the fake
+        // inner size bears to the real one (so pinch-zoom semantics stay
+        // proportionate), offsets/page offsets track the native values.
+        try {{
+            if (window.visualViewport && typeof VisualViewport !== 'undefined') {{
+                const realVV = window.visualViewport;
+                const realInnerW = realVV.width || fakeInnerW;
+                const vvScaleFix = realInnerW > 0 ? (fakeInnerW / realInnerW) : 1;
+                const vvLayer = __makeNativeLike(VisualViewport.prototype, {{
+                    width: function() {{ return fakeInnerW; }},
+                    height: function() {{ return fakeInnerH; }},
+                    scale: function() {{ return (realVV.scale || 1) * vvScaleFix; }},
+                    offsetLeft: function() {{ return realVV.offsetLeft || 0; }},
+                    offsetTop: function() {{ return realVV.offsetTop || 0; }},
+                    pageLeft: function() {{ return realVV.pageLeft || 0; }},
+                    pageTop: function() {{ return realVV.pageTop || 0; }}
+                }});
+                try {{
+                    Object.defineProperty(window, 'visualViewport', {{
+                        value: vvLayer, configurable: true, enumerable: true, writable: true
+                    }});
+                }} catch(e) {{}}
+            }}
+        }} catch(e) {{}}
     }} catch(e) {{}}
         }}
 
@@ -1224,7 +1253,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 return layer;
             }};
             const installValue = function(object, name, value) {{
-                Object.defineProperty(object, name, {{value: value, configurable: true}});
+                // A-70: real PluginArray/MimeTypeArray entries are
+                // enumerable + writable (measured on stock Chrome); the
+                // old descriptor silently made them non-enumerable, so
+                // Object.keys(navigator.plugins) came back empty.
+                Object.defineProperty(object, name, {{value: value, configurable: true, enumerable: true, writable: true}});
             }};
             const proxyLayerGetter = function(layer, name, value, nativeReceiver) {{
                 // Do not read layer[name]: PluginArray's named-property
@@ -2219,6 +2252,45 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         return __nativeCache.reflectApply(target, thisArg, args).then(renderedBuffer => {{
                             return applyAudioNoise(renderedBuffer);
                         }});
+                    }}
+                }});
+            }}
+
+            // A-69: AnalyserNode time-domain reads are the SAME render seen
+            // through another window — leaving them clean while buffers are
+            // noised lets a checker diff buffer-vs-analyser and cancel the
+            // noise. Apply the same phased pass after the native fill.
+            if (window.AnalyserNode) {{
+                const noiseFloatArray = function(arr) {{
+                    if (!arr || arr.length === 0) return;
+                    audioCallCount = (audioCallCount + 1) >>> 0;
+                    const ph = audioCallCount % 3;
+                    const step = Math.max(1, Math.floor(arr.length / 100));
+                    for (let i = 0; i < arr.length; i += step) {{
+                        arr[i] = arr[i] + factor * ((((i + ph) % 3) - 1) * 0.5);
+                    }}
+                }};
+                __replaceWithProxy(AnalyserNode.prototype, 'getFloatTimeDomainData', {{
+                    apply: function(target, thisArg, args) {{
+                        const res = __nativeCache.reflectApply(target, thisArg, args);
+                        noiseFloatArray(args[0]);
+                        return res;
+                    }}
+                }});
+                __replaceWithProxy(AnalyserNode.prototype, 'getByteTimeDomainData', {{
+                    apply: function(target, thisArg, args) {{
+                        const res = __nativeCache.reflectApply(target, thisArg, args);
+                        const arr = args[0];
+                        if (arr && arr.length > 0) {{
+                            audioCallCount = (audioCallCount + 1) >>> 0;
+                            const ph = audioCallCount % 3;
+                            const step = Math.max(1, Math.floor(arr.length / 100));
+                            for (let i = 0; i < arr.length; i += step) {{
+                                const d = Math.round(factor * 127 * (((i + ph) % 3) - 1));
+                                arr[i] = Math.max(0, Math.min(255, arr[i] + d));
+                            }}
+                        }}
+                        return res;
                     }}
                 }});
             }}

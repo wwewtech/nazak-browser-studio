@@ -948,6 +948,50 @@ def test_a64_webrtc_trickle_candidates_are_scrubbed():
     assert "203.0.113.7" in block, "the documentation-range relay stub must be present (A-64)"
 
 
+def test_a69_analyser_reads_carry_audio_noise():
+    """A-69: AnalyserNode time-domain data bypassed the audio noise pass —
+    a checker diffs analyser-vs-buffer renders and cancels the noise.
+    Both getFloatTimeDomainData and getByteTimeDomainData must be hooked
+    with the same phased pass as getChannelData."""
+    src = _generated_js()
+    block = src[src.find("// 12. AudioContext") :][:6500]
+    assert "AnalyserNode.prototype, 'getFloatTimeDomainData'" in block
+    assert "AnalyserNode.prototype, 'getByteTimeDomainData'" in block
+    assert "noiseFloatArray" in block
+
+
+def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
+    """A-70: (a) Plugin/MimeType installValue used {value, configurable}
+    only — entries silently became non-enumerable/non-writable, so
+    Object.keys(navigator.plugins) was empty; real entries are
+    enumerable+writable. (b) visualViewport reported the REAL viewport
+    while innerWidth was spoofed — the layer must follow the fake inner
+    size with a rescaled `scale`."""
+    src = _generated_js()
+    assert "enumerable: true, writable: true" in src[src.find("const installValue") :][:600]
+    vv = src[src.find("visualViewport kept reporting") - 200 :][:2200] if "visualViewport kept reporting" in src else ""
+    assert "VisualViewport.prototype" in vv, "the visualViewport layer must be native-shaped (A-70)"
+    assert "vvScaleFix" in vv
+    assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
+
+
+def test_a68_uploaders_use_cursor_clicks_not_locator_teleports():
+    """A-68: uploader locator.click() teleports the pointer (no preceding
+    mousemove trajectory) and every HumanCursor move restarted from a
+    fixed corner. Both uploaders must route clicks through a curved
+    move + trusted mouse click with per-page cursor continuity."""
+    yt = (REPO_ROOT / "nazak" / "core" / "youtube_uploader.py").read_text(encoding="utf-8")
+    assert "async def human_click_locator" in yt
+    assert yt.count("human_click_locator(page,") >= 8, "all primary YouTube clicks must use the cursor path"
+    assert "_cursor_pos.get(id(page)" in yt, "cursor continuity per page is required (A-68)"
+    ig = (REPO_ROOT / "nazak" / "core" / "instagram_uploader.py").read_text(encoding="utf-8")
+    assert "async def human_click_locator" in ig
+    assert "human_click_locator(page, create_btn)" in ig
+    assert "human_click_locator(page, share_btn)" in ig
+    assert "human_click_locator(page, caption_box)" in ig
+    assert "human_click_locator(page, next_btn)" in ig
+
+
 def test_a55_a56_a57_injector_applies_native_overrides():
     """A-56/A-57: the injector must apply the browser-owned overrides —
     Emulation.setDeviceMetricsOverride with width=0/height=0 (physical
