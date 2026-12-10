@@ -145,23 +145,30 @@ def _jittered_point(x: float, y: float, jitter_px: int) -> tuple[int, int]:
     return int(x) + random.randint(-jitter_px, jitter_px), int(y) + random.randint(-jitter_px, jitter_px)
 
 
-def _bezier_path(start: tuple[float, float], end: tuple[float, float], humanize: bool = True) -> list[tuple[int, int]]:
-    """Curved pointer path from ``start`` to ``end`` (A-59; pure, unit-testable).
+def _bezier_path(
+    start: tuple[float, float], end: tuple[float, float], humanize: bool = True
+) -> list[tuple[float, float]]:
+    """Curved pointer path from ``start`` to ``end`` (A-59/A-67; pure, unit-testable).
 
     Quadratic Bezier with a perpendicular-offset control point, ease-in-out
     parameterisation, a step count derived from distance, and sub-pixel
     jitter on intermediate points. The final point is EXACTLY ``end``.
     Without ``humanize`` a short fixed linear walk is returned (the
     deterministic mode used by tests / jitter-off sessions).
+
+    A-67 (AgentCake whole-pixel rule): intermediate points stay FRACTIONAL
+    — at DPR>=2 real trackpad/mouse positions are fractional, and an
+    all-integer trajectory is itself a scored signal. Only the landing
+    point is exact (an integer click target is legitimate there).
     """
     x0, y0 = float(start[0]), float(start[1])
     x1, y1 = float(end[0]), float(end[1])
     dist = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
     if dist < 1.0:
-        return [(int(x1), int(y1))]
+        return [(x1, y1)]
     if not humanize:
         steps = 5
-        return [(int(x0 + (x1 - x0) * (i / steps)), int(y0 + (y1 - y0) * (i / steps))) for i in range(1, steps + 1)]
+        return [(x0 + (x1 - x0) * (i / steps), y0 + (y1 - y0) * (i / steps)) for i in range(1, steps + 1)]
     steps = max(6, min(28, int(dist / 18) + 6))
     # Control point: midpoint pushed perpendicular to the travel direction.
     mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
@@ -170,7 +177,7 @@ def _bezier_path(start: tuple[float, float], end: tuple[float, float], humanize:
     perp_x, perp_y = -dy / length, dx / length
     offset = random.uniform(0.06, 0.22) * dist * random.choice((-1.0, 1.0))
     cx, cy = mx + perp_x * offset, my + perp_y * offset
-    points: list[tuple[int, int]] = []
+    points: list[tuple[float, float]] = []
     for i in range(1, steps + 1):
         t_raw = i / steps
         # Ease-in-out (smoothstep) so velocity peaks mid-travel.
@@ -181,9 +188,9 @@ def _bezier_path(start: tuple[float, float], end: tuple[float, float], humanize:
         if i < steps:
             px += random.uniform(-0.6, 0.6)
             py += random.uniform(-0.6, 0.6)
-            points.append((round(px), round(py)))
+            points.append((round(px, 2), round(py, 2)))
         else:
-            points.append((int(x1), int(y1)))
+            points.append((x1, y1))
     return points
 
 
@@ -800,7 +807,9 @@ class SynchronizerManager:
         # object that cannot answer the visibility probe at all (fakes in
         # unit tests) is allowed through — real Playwright pages always can.
         # The gate failures are counted on the session for observability.
-        if hasattr(page, "evaluate") and etype in ("click", "keydown", "scroll"):
+        # A-65: the A-60 gate covers ALL replicated types — 'input' used to
+        # bypass it and mutate the DOM value directly in a hidden document.
+        if hasattr(page, "evaluate") and etype in ("click", "keydown", "scroll", "input"):
             try:
                 if not _page_visible_and_focused(page):
                     session.dropped_events += 1
@@ -843,14 +852,13 @@ class SynchronizerManager:
                 return True
             if etype == "input":
                 value = str(event.get("value", ""))
-                page.evaluate(
-                    """(suffix) => {
-                        const el = document.activeElement;
-                        if (el && ('value' in el)) { el.value = (el.value || '') + suffix; }
-                        return true;
-                    }""",
-                    value[-8:] if len(value) > 8 else value,
-                )
+                # A-65: trusted keyboard input instead of a direct DOM
+                # assignment (the old path produced no InputEvent and
+                # isTrusted=false mutations a detector reads instantly).
+                # The master already sends only the typed suffix.
+                suffix = value[-8:] if len(value) > 8 else value
+                if suffix:
+                    page.keyboard.type(suffix, delay=random.randint(30, 90) if session.humanize_jitter else 0)
                 return True
         except Exception as exc:
             logger.warning("sync dispatch %s failed: %s", etype, exc)

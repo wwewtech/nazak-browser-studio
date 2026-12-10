@@ -282,6 +282,52 @@ def test_a59_bezier_path_lands_exactly_and_scales_with_distance():
     assert len(lin) == 5 and lin[-1] == (100, 50)
 
 
+def test_a67_bezier_intermediate_points_are_fractional():
+    """A-67 (AgentCake whole-pixel rule): at DPR>=2 real pointer positions
+    are fractional; an all-integer trajectory is itself a scored signal.
+    Intermediate Bezier points must stay fractional; only the landing
+    point is exact."""
+    fractional = 0
+    total = 0
+    for _ in range(30):
+        path = _bezier_path((10.0, 10.0), (500.0, 380.0), humanize=True)
+        for x, y in path[:-1]:
+            total += 1
+            if x != int(x) or y != int(y):
+                fractional += 1
+    assert total > 0 and fractional / total > 0.8, (
+        f"intermediate points must be mostly fractional (got {fractional}/{total})"
+    )
+
+
+def test_a65_input_branch_uses_trusted_keyboard_and_gate():
+    """A-65: the synchronizer 'input' branch bypassed the A-60 gate and set
+    el.value directly (untrusted, no InputEvent). It must go through the
+    visibility gate and page.keyboard.type."""
+    launcher = MagicMock()
+    mgr = SynchronizerManager(launcher)
+    session = SynchronizerSession("master_1", ["wa"], humanize_jitter=False, delay_range_ms=(0, 0))
+
+    class _InputPage:
+        def __init__(self, visible=True):
+            self.typed = []
+            self.visible = visible
+            self.keyboard = SimpleNamespace(type=lambda text, delay=0: self.typed.append(text))
+
+        def evaluate(self, expr):
+            return {"v": "visible" if self.visible else "hidden", "f": self.visible}
+
+    page = _InputPage(visible=True)
+    assert mgr._dispatch_event(page, session, {"type": "input", "value": "hello"}) is True
+    assert page.typed == ["hello"]
+
+    hidden = _InputPage(visible=False)
+    before = session.dropped_events
+    assert mgr._dispatch_event(hidden, session, {"type": "input", "value": "x"}) is False
+    assert hidden.typed == []
+    assert session.dropped_events == before + 1
+
+
 def test_a60_dispatch_skips_hidden_document():
     """A-60: trusted input into a hidden document is a hard signal. A page
     reporting visibilityState 'hidden' must receive NO click and the drop

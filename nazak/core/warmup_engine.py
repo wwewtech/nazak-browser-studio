@@ -12,7 +12,9 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Consent-button selectors shared by the cookie step (audit fix C1).
+# Consent-button locator (audit C1; A-65: LOCATE ONLY — the click itself is
+# dispatched as trusted mouse input via bounding box + curved move, never
+# el.click(), which is an untrusted synthetic click a detector reads).
 COOKIE_CONSENT_JS = """
 () => {
   const selectors = [
@@ -25,20 +27,25 @@ COOKIE_CONSENT_JS = """
     '[data-testid="cookie-accept"]',
     '[data-cy="cookieAccept"]'
   ];
+  const describe = (el, label) => {
+    const r = el.getBoundingClientRect();
+    if (!r || r.width === 0 || r.height === 0) return null;
+    return {label: label, x: r.left + r.width / 2, y: r.top + r.height / 2};
+  };
   for (const s of selectors) {
     const el = document.querySelector(s);
-    if (el) { el.click(); return 'selector:' + s; }
+    if (el) { const d = describe(el, 'selector:' + s); if (d) return d; }
   }
   const words = ['accept all', 'accept cookies', 'accept', 'i agree', 'agree', 'allow all', 'got it'];
   const candidates = document.querySelectorAll('button, a[role="button"], div[role="button"]');
   for (const b of Array.from(candidates)) {
     const t = (b.textContent || '').trim().toLowerCase();
     if (t && t.length < 40 && words.some((w) => t === w || t.startsWith(w))) {
-      b.click();
-      return 'text:' + t;
+      const d = describe(b, 'text:' + t);
+      if (d) return d;
     }
   }
-  return '';
+  return null;
 }
 """
 
@@ -423,11 +430,24 @@ class ScenarioExecutor:
             return False
 
     async def _accept_cookie_dialog(self, page: Any) -> bool:
-        """Click common consent buttons; harmless when no dialog is present."""
+        """Click common consent buttons; harmless when no dialog is present.
+
+        A-65: trusted input only — locate the button centre in-page, then
+        move the mouse there along a short curved path and click with the
+        real mouse. The old el.click() was an untrusted synthetic click.
+        """
         try:
-            clicked = await page.evaluate(COOKIE_CONSENT_JS)
+            spot = await page.evaluate(COOKIE_CONSENT_JS)
+            if spot and isinstance(spot, dict):
+                tx, ty = float(spot["x"]), float(spot["y"])
+                steps = random.randint(6, 12)
+                for i in range(1, steps + 1):
+                    t = i / steps
+                    await page.mouse.move(tx * t, ty * t)
+                    await asyncio.sleep(random.uniform(0.004, 0.012))
+                await page.mouse.click(tx, ty)
+                logger.debug("cookie dialog trusted click: %s", spot.get("label"))
             await asyncio.sleep(random.uniform(0.5, 1.2))
-            logger.debug("cookie dialog click result: %s", clicked)
             return True
         except Exception as exc:
             logger.warning("cookie dialog handling failed: %s", exc)
@@ -451,7 +471,9 @@ class ScenarioExecutor:
                 session.page = await self._ensure_page(session, profile_id)
                 ok = await self.execute_step(step, profile_id, page=session.page)
                 results.append({"step": idx, "action": step.action, "success": ok})
-                await asyncio.sleep(0.5)
+                # A-65: jittered inter-step pause (a fixed 0.5 s between
+                # EVERY step is a timing quantisation signal).
+                await asyncio.sleep(random.uniform(0.3, 0.9))
         finally:
             await session.close()
             # Stop the browser we started for this scenario (audit C1: it used to leak).
