@@ -37,7 +37,7 @@ from nazak.core.browser_launcher import BrowserLauncher, find_chrome_executable
 from nazak.core.fingerprint_generator import generate_random_fingerprint
 from nazak.models.profile import BrowserProfile, GoogleSettings
 
-pytest.importorskip("playwright")
+pytest.importorskip("rebrowser_playwright")
 
 PROBE = r"""() => {
   const out = {};
@@ -390,7 +390,7 @@ PROBE = r"""() => {
 
 @pytest.mark.live
 def test_generated_shield_applies_and_never_throws(tmp_path):
-    from playwright.async_api import async_playwright
+    from rebrowser_playwright.async_api import async_playwright
 
     if not find_chrome_executable():
         pytest.skip("Chrome/Chromium executable not found on host")

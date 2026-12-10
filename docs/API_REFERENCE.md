@@ -339,7 +339,7 @@ Inspects the active CDP port and WebSocket URL for a running profile without re-
 #### 🐍 Python: Playwright (`connect_over_cdp`)
 ```python
 import requests
-from playwright.sync_api import sync_playwright
+from rebrowser_playwright.sync_api import sync_playwright
 
 PROFILE_ID = "prof_01"
 BASE_API = "http://127.0.0.1:8899"

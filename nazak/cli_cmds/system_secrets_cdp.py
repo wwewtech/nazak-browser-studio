@@ -359,7 +359,7 @@ def cmd_cdp_start(args, opt: GlobalOptions) -> int:
             "automation": {"port": port, "wsEndpoint": ws, "ws_endpoint": ws},
             "pid": pid,
             "profile_id": p.id,
-            "hint": "Подключение: playwright connect_over_cdp(wsEndpoint)",
+            "hint": "Подключение: rebrowser_playwright connect_over_cdp(wsEndpoint)",
         },
         opt,
     )

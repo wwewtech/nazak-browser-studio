@@ -79,7 +79,7 @@ Enables external automation scripts in Python, Node.js, Go, or C# to connect dir
 #### 💡 Playwright Connection Example (Python):
 ```python
 import requests
-from playwright.sync_api import sync_playwright
+from rebrowser_playwright.sync_api import sync_playwright
 
 # 1. Launch isolated profile via Nazak Local API
 resp = requests.get("http://localhost:8899/v1.0/browser_profiles/prof_01/start").json()
@@ -256,7 +256,7 @@ Full map, storage-backend details and the operations/hardening notes:
 ```powershell
 # Install requirements
 pip install -r requirements.txt
-playwright install chromium
+python -m rebrowser_playwright install chromium
 
 # Launch Native Windows 11 Fluent GUI
 python -m nazak.main --mode gui

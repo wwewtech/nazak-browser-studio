@@ -114,7 +114,7 @@ def _live_server():
 @pytest.mark.live
 def test_dashboard_does_not_execute_hostile_health_data():
     sync_playwright = pytest.importorskip(
-        "playwright.sync_api", reason="Playwright is required for the live browser test"
+        "rebrowser_playwright.sync_api", reason="Playwright is required for the live browser test"
     ).sync_playwright
     with _live_server() as base, sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--no-sandbox"])

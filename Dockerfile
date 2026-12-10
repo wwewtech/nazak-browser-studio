@@ -53,7 +53,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && python -m venv "$VIRTUAL_ENV" \
     && pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
-    && playwright install chromium
+    && python -m rebrowser_playwright install chromium
 
 # ---------------------------------------------------------------------------
 # Stage 2 — runtime: same OS libraries, non-root user, prepared venv.

@@ -170,7 +170,9 @@ def test_dockerfile_is_multistage_unprivileged_and_has_healthcheck():
     assert re.search(r"^USER\s+(?!root)\S+", dockerfile, re.MULTILINE), "image must drop root"
     assert "USER root" not in dockerfile
     assert "HEALTHCHECK" in dockerfile, "image must declare a readiness probe"
-    assert "playwright install chromium" in dockerfile, "Chromium must be installed in the image"
+    assert "python -m rebrowser_playwright install chromium" in dockerfile, (
+        "Chromium must be installed in the image (A-55: patched driver CLI)"
+    )
     # The unprivileged user must own the runtime data mount point.
     assert "chown" in dockerfile
     assert "NAZAK_DATA_DIR=/app/data" in dockerfile

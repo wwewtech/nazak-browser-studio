@@ -52,7 +52,7 @@ def test_synchronizer_replicates_navigation_and_events_between_profiles():
         #    Repeat install must not duplicate listeners; dispose must remove
         #    them and the fixed window.__nse_c guard must never exist (A-45).
         async def _client_lifecycle():
-            from playwright.async_api import async_playwright
+            from rebrowser_playwright.async_api import async_playwright
 
             cdp = bl.get_cdp_info(master.id)
             async with async_playwright() as p:
@@ -139,7 +139,7 @@ def test_synchronizer_replicates_navigation_and_events_between_profiles():
         assert outcomes.get("sync_live_worker") is True
 
         async def _master_after_navigation():
-            from playwright.async_api import async_playwright
+            from rebrowser_playwright.async_api import async_playwright
 
             cdp = bl.get_cdp_info(master.id)
             async with async_playwright() as p:

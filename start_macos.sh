@@ -58,7 +58,7 @@ if ! python -c "import fastapi, uvicorn, PyQt6, qfluentwidgets" >/dev/null 2>&1;
     echo -e "${YELLOW}[SETUP] Installing required dependencies...${NC}"
     pip install --upgrade pip
     pip install -r requirements.txt
-    playwright install chromium || true
+    python -m rebrowser_playwright install chromium || true
 fi
 
 # 4. Interactive Menu
@@ -93,7 +93,7 @@ case $choice in
         ;;
     5)
         echo -e "${GREEN}[SETUP] Installing Playwright Chromium...${NC}"
-        playwright install chromium
+        python -m rebrowser_playwright install chromium
         echo -e "${GREEN}Done!${NC}"
         ;;
     0)

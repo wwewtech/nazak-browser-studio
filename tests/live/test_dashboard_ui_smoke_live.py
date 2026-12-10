@@ -160,7 +160,7 @@ def test_delegated_dashboard_ui_works_under_strict_csp():
     errors: list[str] = []
     console_errors: list[str] = []
 
-    from playwright.sync_api import sync_playwright
+    from rebrowser_playwright.sync_api import sync_playwright
 
     with _live_server() as base, sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--no-sandbox"])
@@ -274,7 +274,7 @@ def test_strict_csp_blocks_injected_inline_handler():
     """Дифференциальный контроль: тот же payload исполняется без CSP и не исполняется с ним."""
     payload = '<img src=x onerror="window.__csp_probe=1">'
 
-    from playwright.sync_api import sync_playwright
+    from rebrowser_playwright.sync_api import sync_playwright
 
     with _live_server() as base, sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--no-sandbox"])
