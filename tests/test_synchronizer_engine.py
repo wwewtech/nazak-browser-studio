@@ -13,6 +13,7 @@ import pytest
 from nazak.core.synchronizer import (
     SynchronizerManager,
     SynchronizerSession,
+    _bezier_path,
     _jittered_point,
     sync_client_js,
     tile_windows_win32,
@@ -258,6 +259,54 @@ def test_mirror_one_replicates_event_to_all_workers():
         assert mgr.current_session.total_replicated_events == 1
     finally:
         mgr.stop_session()
+
+
+def test_a59_bezier_path_lands_exactly_and_scales_with_distance():
+    """A-59: replicated clicks used five fixed linear steps from (0,0).
+    The path must start from the given cursor position, curve, scale its
+    step count with distance, and land EXACTLY on the target."""
+    path = _bezier_path((0.0, 0.0), (400.0, 300.0), humanize=True)
+    assert path[-1] == (400, 300), "the final point must be the exact target"
+    assert 6 <= len(path) <= 28
+    assert path[0] != (0, 0) or len(path) == 1, "the walk must actually travel"
+    # monotonic progress along the dominant axis (curved, not teleporting)
+    xs = [p[0] for p in path]
+    assert xs[-1] > xs[0]
+    # short hop: few points, still exact
+    short = _bezier_path((100.0, 100.0), (104.0, 102.0), humanize=True)
+    assert short[-1] == (104, 102)
+    # zero distance: single exact point
+    assert _bezier_path((5.0, 5.0), (5.0, 5.0), humanize=True) == [(5, 5)]
+    # deterministic mode: fixed 5-step linear walk, exact landing
+    lin = _bezier_path((0.0, 0.0), (100.0, 50.0), humanize=False)
+    assert len(lin) == 5 and lin[-1] == (100, 50)
+
+
+def test_a60_dispatch_skips_hidden_document():
+    """A-60: trusted input into a hidden document is a hard signal. A page
+    reporting visibilityState 'hidden' must receive NO click and the drop
+    must be counted."""
+    launcher = MagicMock()
+    mgr = SynchronizerManager(launcher)
+    session = SynchronizerSession("master_1", ["wa"], humanize_jitter=False, delay_range_ms=(0, 0))
+
+    class _HiddenPage:
+        def __init__(self):
+            self.clicks = []
+            self.mouse = SimpleNamespace(
+                move=lambda *a, **k: None,
+                click=lambda x, y, button=None: self.clicks.append((x, y, button)),
+            )
+
+        def evaluate(self, expr):
+            return {"v": "hidden", "f": False}
+
+    page = _HiddenPage()
+    before = session.dropped_events
+    ok = mgr._dispatch_event(page, session, {"type": "click", "x": 10, "y": 10})
+    assert ok is False
+    assert page.clicks == []
+    assert session.dropped_events == before + 1
 
 
 def test_navigate_worker_calls_goto_and_reports():

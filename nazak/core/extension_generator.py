@@ -2256,46 +2256,61 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         }}
     }} catch(e) {{}}
 
-    // 12c. Anti-detect (audit F-07): matchMedia must report the profile's
-    // preferences (color scheme / reduced motion / DPR), not the host's —
-    // a dark-mode host under a light-profile fingerprint is a one-call tell.
+    // 12c. Anti-detect (audit F-07 / A-58): matchMedia must report the
+    // profile's preferences (color scheme / reduced motion / DPR), not the
+    // host's — a dark-mode host under a light-profile fingerprint is a
+    // one-call tell. A-58: the previous hook returned PLAIN OBJECT LITERALS
+    // for these queries — not MediaQueryList instances, wrong prototype,
+    // dead events, hand-written listener functions. Now the NATIVE
+    // matchMedia always runs first and only the instance's `matches`
+    // accessor is shadowed (own data property on the real object), so
+    // instanceof/prototype/media/listeners/dispatch all stay genuine.
         if (__hasDom) {{
     try {{
         const spoofDpr = {_js_number(fp.device_pixel_ratio)};
-        // Class 2 fix: a Proxy over the NATIVE matchMedia.
-        __replaceWithProxy(window, 'matchMedia', {{
-            apply: function(target, thisArg, args) {{
+        // Profile defaults (unchanged from F-07): light color scheme,
+        // no reduced-motion preference. DPR queries honour min/max/exact:
+        // evaluate the (possibly compound) query against a native evaluator
+        // whose DPR is the profile's, by rewriting the query's DPR feature
+        // values to the profile DPR and asking native matchMedia — that
+        // keeps compound (and/or/not) semantics native instead of regexing
+        // a single trailing number.
+        const __mmDpr = function(q) {{
+            // returns true/false if q contains a *-device-pixel-ratio
+            // feature, else null (not a DPR query)
+            if (!q.includes('device-pixel-ratio')) return null;
+            const asked = q.match(/((?:min-|max-)?(?:-webkit-)?device-pixel-ratio)\\s*:\\s*([\\d.]+)/);
+            if (!asked) return null;
+            const kind = asked[1].indexOf('min-') === 0 ? 'min'
+                : (asked[1].indexOf('max-') === 0 ? 'max' : 'exact');
+            const want = parseFloat(asked[2]);
+            if (kind === 'min') return spoofDpr >= want;
+            if (kind === 'max') return spoofDpr <= want;
+            return Math.abs(spoofDpr - want) < 0.0001;
+        }};
+        const __mmOverride = function(target, thisArg, args) {{
             const q = String(args[0]);
+            let forced = null;
             if (q.includes('prefers-color-scheme')) {{
-                const dark = q.includes('dark');
-                return {{
-                    matches: dark === false,  // profile default: light scheme
-                    media: q, onchange: null,
-                    addListener: function() {{}}, removeListener: function() {{}},
-                    addEventListener: function() {{}}, removeEventListener: function() {{}},
-                    dispatchEvent: function() {{ return false; }}
-                }};
+                forced = !q.includes('dark');  // profile default: light scheme
+            }} else if (q.includes('prefers-reduced-motion')) {{
+                forced = false;  // profile default: no preference
+            }} else {{
+                forced = __mmDpr(q);
             }}
-            if (q.includes('prefers-reduced-motion')) {{
-                return {{
-                    matches: false, media: q, onchange: null,
-                    addListener: function() {{}}, removeListener: function() {{}},
-                    addEventListener: function() {{}}, removeEventListener: function() {{}},
-                    dispatchEvent: function() {{ return false; }}
-                }};
+            const mql = __nativeCache.reflectApply(target, thisArg, args);
+            if (forced !== null && forced !== mql.matches) {{
+                try {{
+                    Object.defineProperty(mql, 'matches', {{
+                        value: forced, writable: true, configurable: true, enumerable: true
+                    }});
+                }} catch (e) {{}}
             }}
-            if (q.includes('device-pixel-ratio')) {{
-                const m = /([\\d.]+)\\s*\\)$/.exec(q);
-                const asked = m ? parseFloat(m[1]) : 1;
-                return {{
-                    matches: Math.abs(asked - spoofDpr) < 0.0001, media: q, onchange: null,
-                    addListener: function() {{}}, removeListener: function() {{}},
-                    addEventListener: function() {{}}, removeEventListener: function() {{}},
-                    dispatchEvent: function() {{ return false; }}
-                }};
-            }}
-            return __nativeCache.reflectApply(target, thisArg, args);
-            }}
+            return mql;
+        }};
+        // Class 2 fix: a Proxy over the NATIVE matchMedia (apply trap only).
+        __replaceWithProxy(window, 'matchMedia', {{
+            apply: __mmOverride
         }});
     }} catch(e) {{}}
         }}

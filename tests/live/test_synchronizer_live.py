@@ -97,7 +97,13 @@ def test_synchronizer_replicates_navigation_and_events_between_profiles():
                             "state": await page.evaluate(
                                 """(args) => {
                           const binding = window[args.name];
-                          const state = binding && binding[Symbol.for(args.key)];
+                          let state = null;
+                          if (binding) {
+                            for (const k of Object.getOwnPropertySymbols(binding)) {
+                              const s = binding[k];
+                              if (s && s.__nseSyncState === true) { state = s; break; }
+                            }
+                          }
                           return {bindingType: typeof binding, state: state ? {disposed: state.disposed, same: state.binding === binding} : null};
                         }""",
                                 {"name": binding_name, "key": session.sync_guard_key},

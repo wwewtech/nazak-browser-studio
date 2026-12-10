@@ -797,23 +797,36 @@ def test_a38_accept_language_header_carries_the_full_list():
 
 
 def test_a39_runtime_domain_enabled_only_while_needed():
-    """A-39: the Runtime.enable leak — a LIVE Runtime domain is the CDP signal
-    Cloudflare/DataDome read (the rebrowser-patches project's #1 finding,
-    "used by all major anti-bot software"; their blog: How to fix
-    Runtime.Enable CDP detection). The injector kept the domain ON for the
-    whole session. Now: the one-shot context burst is collected inside an
-    enable->immediate-disable window (their mode 3), and the domain stays
-    ON only for sessions that carry a synchronizer binding (its
-    bindingCalled delivery is gated on Runtime.enable)."""
+    """A-39/A-55: the Runtime.enable leak — a LIVE Runtime domain is the CDP
+    signal Cloudflare/DataDome read (the rebrowser-patches project's #1
+    finding, "used by all major anti-bot software"). A-55 measured live that
+    Runtime.bindingCalled is delivered with the domain DISABLED, so NO
+    session may keep it enabled: the only Runtime.enable in the transport
+    is the bounded context-collection burst (enable -> short settle ->
+    disable). The old A-39 contract (domain stays ON for sink sessions)
+    was based on the wrong premise and is replaced by A-55."""
     src = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
-    # the enable->disable window exists for the context burst
-    assert src.count("Runtime.enable") >= 2, "the injector must collect the contexts (A-39)"
-    assert src.count('Runtime.disable", {}') >= 2, (
-        "the Runtime domain must be disabled right after the context burst — "
-        "a live domain is the CDP signal the anti-bots read (A-39)"
+    # the bounded burst helper owns the ONLY enable/disable pair
+    # (count real _command calls — docstrings legitimately mention the name)
+    assert src.count('_command("Runtime.enable"') == 1, (
+        "exactly one Runtime.enable call site may exist (the A-55 bounded burst); "
+        "every other session path must leave the domain disabled"
     )
-    # and the domain stays ON ONLY for sink sessions
-    assert "if not self.opts.event_sink:" in src, "the domain must stay enabled ONLY when a binding needs it (A-39)"
+    assert src.count('"Runtime.disable"') >= 1, "the burst must disable the domain right after collecting contexts"
+    burst = src[src.find("async def _collect_runtime_contexts") :][:900]
+    assert '"Runtime.enable"' in burst and '"Runtime.disable"' in burst, (
+        "the burst helper must enable, settle and disable inside one bounded window (A-55)"
+    )
+    # sink installation must not open a permanent domain
+    enable_block = src[src.find("async def _enable_sync_binding") :][:1200]
+    assert "_collect_runtime_contexts" in enable_block, (
+        "binding install must reuse the bounded burst, not a permanent Runtime.enable (A-55)"
+    )
+    # navigation path must refresh contexts, not just re-hide the binding
+    reinject = src[src.find("async def _reinject_into") :][:1600]
+    assert "_enable_sync_binding" in reinject, (
+        "post-navigation re-injection must re-add the binding and refresh contexts (A-55)"
+    )
 
 
 def test_a40_binding_names_carry_no_brand_structure():
@@ -862,6 +875,52 @@ def test_a44_worker_reapplication_does_not_nest_tostring_proxies():
     assert "if (__global[__nsiKey]) {" in src
     assert "if (!__scopeIsWorker && __global[__nsiKey])" not in src
     assert "__redirectToString(toStringProxy, nativeToString);" in src
+
+
+def test_a55_a56_a57_injector_applies_native_overrides():
+    """A-56/A-57: the injector must apply the browser-owned overrides —
+    Emulation.setDeviceMetricsOverride with width=0/height=0 (physical
+    screen + DPR only, viewport untouched) and Emulation.setLocaleOverride
+    — from the same fingerprint the shield is generated from."""
+    src = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
+    block = src[src.find("Emulation.setDeviceMetricsOverride") - 200 :][:900]
+    assert '"width": 0' in block and '"height": 0' in block, (
+        "A-56: zero viewport dimensions are mandatory — a full-screen layout viewport would be a different anomaly"
+    )
+    assert '"screenWidth"' in block and '"screenHeight"' in block and '"deviceScaleFactor"' in block
+    assert "Emulation.setLocaleOverride" in src, "A-57: the native locale override is missing"
+    # values come from the profile fingerprint (single source of truth)
+    assert 'getattr(fingerprint, "screen_width"' in src
+    assert 'getattr(fingerprint, "device_pixel_ratio"' in src
+    assert 'getattr(fingerprint, "languages"' in src
+
+
+def test_a58_matchmedia_returns_real_mediaquerylist():
+    """A-58: the old matchMedia hook returned PLAIN OBJECT LITERALS for
+    colour-scheme / reduced-motion / DPR queries — not MediaQueryList
+    instances, wrong prototype, dead event surface, hand-written listener
+    functions, and min/max DPR treated as exact equality. The hook must
+    call the NATIVE matchMedia first and shadow only `matches` on the real
+    instance, with min/max/exact DPR semantics."""
+    src = _generated_js()
+    block = src[src.find("// 12c.") :][:3500]
+    assert "__mmOverride" in block, "the A-58 native-first matchMedia override is missing"
+    assert "__nativeCache.reflectApply(target, thisArg, args)" in block, (
+        "matchMedia must obtain the genuine MediaQueryList from the native function (A-58)"
+    )
+    assert "Object.defineProperty(mql, 'matches'" in block, (
+        "only the instance's `matches` may be shadowed — prototype/events stay native (A-58)"
+    )
+    # no plain-object returns with fake listener stubs may remain
+    assert "addListener: function()" not in src, "plain-object MediaQueryList literals are back (A-58)"
+    assert "dispatchEvent: function()" not in src, "fake dispatchEvent stubs are back (A-58)"
+    # DPR semantics: min- and max- prefixes must be honoured, not exact-only
+    assert "'min'" in block and "'max'" in block and "'exact'" in block, (
+        "min/max/exact device-pixel-ratio semantics must all be handled (A-58)"
+    )
+    # unrelated queries pass through untouched (no forced value)
+    assert "forced = __mmDpr(q)" in block
+    assert "return mql;" in block
 
 
 def test_generated_shield_is_valid_javascript():
