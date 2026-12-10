@@ -20,7 +20,7 @@ def test_fingerprint_windows_consistency():
     assert "Windows NT 10.0" in fp.user_agent
     assert fp.hardware_concurrency in (6, 8, 12, 14, 16, 24, 32)
     assert fp.device_memory in (16, 32, 64)
-    assert fp.platform_version == "10.0.0"
+    assert fp.platform_version == "19.0.0"  # A-77: stock Windows Chrome value
 
 
 def test_fingerprint_mac_consistency():

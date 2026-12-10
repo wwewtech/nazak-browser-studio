@@ -349,8 +349,10 @@ class BrowserLauncher:
 
         primary_lang = fp.language.split(",")[0].strip() if fp.language else "en-US"
         args.append(f"--lang={primary_lang}")
-        if fp.timezone:
-            args.append(f"--time-zone-for-testing={fp.timezone}")
+        # A-76: --time-zone-for-testing was REMOVED — the audit proved it
+        # dead on branded Chrome, and the real spoof is
+        # Emulation.setTimezoneOverride in the CDP injector. A dead
+        # testing-flag in argv is pure risk.
         if cdp_port:
             args.append(f"--remote-debugging-port={cdp_port}")
 

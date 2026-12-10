@@ -166,7 +166,7 @@ def build_user_agent_metadata(fp: Any, chrome_version: str) -> dict[str, Any]:
             {"brand": "Google Chrome", "version": full},
         ],
         "platform": platform_str,
-        "platformVersion": str(getattr(fp, "platform_version", "10.0.0")),
+        "platformVersion": str(getattr(fp, "platform_version", "19.0.0") or "19.0.0"),
         "architecture": str(getattr(fp, "architecture", "x86")),
         "model": str(getattr(fp, "model", "")),
         "mobile": bool(getattr(fp, "mobile", False)),
@@ -525,10 +525,14 @@ class StealthInjector:
                         # the right moment to re-run the shield in it.
                         self._on_load_event(sid)
                     elif method == "Fetch.authRequired":
-                        try:
-                            await self._on_auth_required(params, sid)
-                        except Exception as exc:
-                            logger.debug("authRequired handling failed: %s", exc)
+                        # A-75: never await inline in the pump — while the
+                        # auth round-trip is in flight the read loop would
+                        # stall every subsequent binding/attach event (the
+                        # bindingCalled path was already task-ified in
+                        # R3-round2 for exactly this reason).
+                        task = asyncio.create_task(self._on_auth_required_guarded(params, sid))
+                        self._binding_tasks.add(task)
+                        task.add_done_callback(self._binding_tasks.discard)
         finally:
             if self._stop_event is not None:
                 self._stop_event.set()
@@ -1008,6 +1012,13 @@ class StealthInjector:
             sink(self.opts.profile_id, event)
         except Exception as exc:
             logger.debug("sync event sink failed: %s", exc)
+
+    async def _on_auth_required_guarded(self, params: dict[str, Any], session_id: str | None) -> None:
+        """Pump-safe wrapper: log and swallow, exactly like the old inline path."""
+        try:
+            await self._on_auth_required(params, session_id)
+        except Exception as exc:
+            logger.debug("authRequired handling failed: %s", exc)
 
     async def _on_auth_required(self, params: dict[str, Any], session_id: str | None) -> None:
         self.auth_challenges += 1

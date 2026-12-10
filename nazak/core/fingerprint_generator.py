@@ -682,8 +682,11 @@ def generate_random_fingerprint(
         platform=platform,
         app_version=f"5.0 ({platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{c_ver}.0.0.0 Safari/537.36",
         brands=brands,
-        # Linux kernels report their version string via Client Hints, not "10.0.0"
-        platform_version="15.0.0" if os_type in ("mac", "macos") else ("6.8.0" if os_type == "linux" else "10.0.0"),
+        # A-77 (live-measured): stock Chrome on Windows reports
+        # platformVersion "19.0.0" (Windows 11); "10.0.0" is not a value
+        # any current desktop Chrome emits. Linux kernels report their
+        # version string via Client Hints; macOS reports its OS version.
+        platform_version="15.0.0" if os_type in ("mac", "macos") else ("6.8.0" if os_type == "linux" else "19.0.0"),
         screen_width=int(screen["width"]),
         screen_height=int(screen["height"]),
         screen_avail_width=int(screen["avail_w"]),

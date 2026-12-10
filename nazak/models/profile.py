@@ -84,7 +84,8 @@ class FingerprintConfig(BaseModel):
             {"brand": "Chromium", "version": "133"},
         ]
     )
-    platform_version: str = "15.0.0"
+    # A-77: stock Windows Chrome reports "19.0.0" (see fingerprint_generator).
+    platform_version: str = "19.0.0"
     architecture: str = "x86"
     bitness: str = "64"
     model: str = ""

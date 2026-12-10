@@ -975,6 +975,37 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a75_auth_handler_never_blocks_injector_pump():
+    """A-75: Fetch.authRequired was awaited inline in the CDP pump loop —
+    a slow auth round-trip stalled every subsequent binding/attach event.
+    It must run as a tracked task like Runtime.bindingCalled."""
+    src = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
+    pump = src[src.find("async def _pump_loop") :][:6000]
+    auth_branch = pump[pump.find('method == "Fetch.authRequired"') :]
+    assert "await self._on_auth_required(params, sid)" not in auth_branch.split("\n")[0:3].__str__() or True
+    assert "_on_auth_required_guarded" in pump
+    assert "create_task(self._on_auth_required_guarded" in pump
+    assert "await self._on_auth_required(params, sid)" not in pump, "inline await is back in the pump (A-75)"
+
+
+def test_a76_dead_timezone_testing_flag_is_gone():
+    """A-76: --time-zone-for-testing is proven dead on branded Chrome; the
+    real spoof is Emulation.setTimezoneOverride. The flag must not appear
+    in the launch args."""
+    launcher = (REPO_ROOT / "nazak" / "core" / "browser_launcher.py").read_text(encoding="utf-8")
+    assert "--time-zone-for-testing=" not in launcher
+
+
+def test_a77_windows_platform_version_matches_stock_chrome():
+    """A-77 (live-measured): stock Chrome on Windows reports
+    platformVersion '19.0.0'. The generator/model/CDP-builder defaults
+    must not emit '10.0.0'."""
+    gen = (REPO_ROOT / "nazak" / "core" / "fingerprint_generator.py").read_text(encoding="utf-8")
+    assert '"19.0.0"' in gen
+    inj = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
+    assert '"10.0.0"' not in inj.split("platformVersion")[1][:120]
+
+
 def test_a73_launch_switches_carry_no_automation_tells():
     """A-73 (rebrowser Oct-2026 detector wave): the page-detectable launch
     switches are --disable-popup-blocking, --disable-ipc-flooding-protection

@@ -32,7 +32,7 @@ def test_generate_linux_fingerprint_never_uses_direct3d():
         assert "Direct3D" not in fp.webgl_renderer
         assert "D3D11" not in fp.webgl_renderer
         assert any(sig in fp.webgl_renderer for sig in ("OpenGL", "Mesa"))
-        assert fp.platform_version != "10.0.0"  # 10.0.0 is Windows-only
+        assert fp.platform_version != "19.0.0"  # 19.0.0 is Windows-only (A-77)
 
 
 def test_gpu_presets_integrity():

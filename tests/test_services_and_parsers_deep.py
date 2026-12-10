@@ -285,7 +285,7 @@ def test_fingerprint_platform_ua_client_hints_and_hardware_are_coherent():
 
         if os_type == "windows":
             assert fp.platform == "Win32" and "Windows NT 10.0" in fp.user_agent
-            assert fp.platform_version == "10.0.0"
+            assert fp.platform_version == "19.0.0"  # A-77: stock Windows Chrome value
             assert "Direct3D11" in fp.webgl_renderer
         elif os_type == "mac":
             assert fp.platform == "MacIntel" and "Macintosh" in fp.user_agent

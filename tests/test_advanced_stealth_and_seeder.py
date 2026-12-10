@@ -240,7 +240,10 @@ class TestBrowserLauncherTimezone:
         launcher = BrowserLauncher(profiles_dir=tmp_path / "profiles", extensions_dir=tmp_path / "exts")
         args, _ext = launcher.build_chrome_args(prof, chrome_exe="chrome.exe")
 
-        assert "--time-zone-for-testing=Asia/Tokyo" in args
+        # A-76: the dead testing flag is gone; the CDP injector applies
+        # Emulation.setTimezoneOverride instead.
+        assert "--time-zone-for-testing=Asia/Tokyo" not in args
+        assert not any(a.startswith("--time-zone-for-testing") for a in args)
 
         # Test env injection
         with (
