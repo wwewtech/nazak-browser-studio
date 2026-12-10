@@ -877,6 +877,72 @@ def test_a44_worker_reapplication_does_not_nest_tostring_proxies():
     assert "__redirectToString(toStringProxy, nativeToString);" in src
 
 
+def test_a62_loopback_guard_covers_all_programmatic_channels():
+    """A-62: the F-18 loopback guard covered ONLY fetch — WebSocket,
+    EventSource and sendBeacon could still reach 127.0.0.1:<cdp-port> and
+    confirm CDP automation from the page. All four channels must share
+    the guard, scheme-agnostic (ws/wss too)."""
+    src = _generated_js()
+    block = src[src.find("// 17. Port Scan") :][:4200]
+    assert "__loopbackBlocked" in block, "the shared loopback guard is missing (A-62)"
+    assert "window, 'fetch'" in block
+    assert "window, 'WebSocket'" in block, "WebSocket constructor must be guarded (A-62)"
+    assert "window, 'EventSource'" in block, "EventSource constructor must be guarded (A-62)"
+    assert "navigator, 'sendBeacon'" in block, "sendBeacon must be guarded (A-62)"
+    # scheme-agnostic loopback pattern (ws:// not just http://)
+    assert "^[a-z][a-z0-9+.-]*:" in block
+    # blocked WebSocket throws synchronously (no open/error timing asymmetry)
+    assert "Failed to construct 'WebSocket': The URL is invalid." in block
+
+
+def test_a63_geolocation_and_fonts_return_native_shaped_objects():
+    """A-63: getCurrentPosition returned ONE plain-object literal shared by
+    every callback (frozen timestamp, Object prototype) and queryLocalFonts
+    returned plain literals in one shared array. Both must be built via
+    __makeNativeLike over the native prototypes, fresh per call."""
+    src = _generated_js()
+    geo = src[src.find("// 11. Geolocation") :][:3600]
+    assert "__makeNativeLike(coordsProto" in geo, "coords must be native-layer instances (A-63)"
+    assert "__makeNativeLike(posProto" in geo, "position must be native-layer instance (A-63)"
+    assert "__makePosition()" in geo, "a fresh position per call is required (A-63)"
+    fonts = src[src.find("// 10.1 Local Font") :][:9000]
+    assert "__makeFontData" in fonts and "__buildFontList() || __fallbackFonts()" in fonts, (
+        "queryLocalFonts must rebuild fresh FontData instances per call (A-63)"
+    )
+    assert "Promise.resolve(fontList)" not in src, "the shared mutable font array is back (A-63)"
+
+
+def test_a63_permissions_agree_with_spoofed_surfaces():
+    """A-63: permissions.query()/Notification.permission reported HOST
+    state while geolocation/devices were spoofed — the classic suite
+    coherence check. The shield must answer consistently."""
+    src = _generated_js()
+    block = src[src.find("// 19. Permissions") :][:2600]
+    assert "__permStateFor" in block
+    assert "'notifications'" in block and "'default'" in block
+    assert "geolocation" in block and "'granted'" in block
+    assert "Permissions.prototype, 'query'" in block
+    assert "Object.defineProperty(Notification, 'permission'" in block
+
+
+def test_a64_webrtc_trickle_candidates_are_scrubbed():
+    """A-64: trickle-ICE candidates delivered via onicecandidate bypassed
+    createOffer/setLocalDescription entirely, and a scrubbed RTCIceCandidate
+    construct returned null (a TypeError a native constructor never throws).
+    The icecandidate listener path must be scrubbed and construct must
+    always return a real instance."""
+    src = _generated_js()
+    block = src[src.find("// 18. WebRTC Local IP") :][:5200]
+    assert "if (!cleaned)" in block, "the relay-shaped stub fallback is missing (A-64)"
+    assert "return null" not in block.split("__replaceWithProxy(window, 'RTCIceCandidate'")[1][:400], (
+        "RTCIceCandidate construct must never return a primitive (A-64)"
+    )
+    assert "'icecandidate'" in block and "addEventListener" in block, (
+        "the trickle listener path must wrap page handlers (A-64)"
+    )
+    assert "203.0.113.7" in block, "the documentation-range relay stub must be present (A-64)"
+
+
 def test_a55_a56_a57_injector_applies_native_overrides():
     """A-56/A-57: the injector must apply the browser-owned overrides —
     Emulation.setDeviceMetricsOverride with width=0/height=0 (physical

@@ -1453,9 +1453,16 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         if (__hasDom) {{
     try {{
         const geoConf = {geo_json};
-        if (navigator.geolocation && geoConf.latitude && geoConf.longitude) {{
-            const spoofedPos = {{
-                coords: {{
+        if (navigator.geolocation && (geoConf.latitude || geoConf.longitude)) {{
+            // A-63: genuine GeolocationPosition/GeolocationCoordinates
+            // instances (native-shaped layer, no own props — the old plain
+            // literals failed instanceof/prototype checks, and every
+            // callback shared ONE frozen-timestamp object). A fresh
+            // position per call; watchPosition gets distinct increasing
+            // ids and a clearWatch no-op on the prototype.
+            const __makePosition = function() {{
+                const coordsProto = (typeof GeolocationCoordinates !== 'undefined') ? GeolocationCoordinates.prototype : null;
+                const coords = __makeNativeLike(coordsProto, {{
                     latitude: geoConf.latitude,
                     longitude: geoConf.longitude,
                     accuracy: geoConf.accuracy,
@@ -1463,9 +1470,14 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     altitudeAccuracy: null,
                     heading: null,
                     speed: null
-                }},
-                timestamp: Date.now()
+                }});
+                const posProto = (typeof GeolocationPosition !== 'undefined') ? GeolocationPosition.prototype : null;
+                return __makeNativeLike(posProto, {{
+                    coords: coords,
+                    timestamp: function() {{ return Date.now(); }}
+                }});
             }};
+            let __watchSeq = 0;
             // Hunt A-14: the geolocation methods live on Geolocation.prototype
             // in a real Chrome — assigning them to the INSTANCE would add own
             // properties that a detector can list with one line.
@@ -1475,15 +1487,23 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 : navigator.geolocation;
             __replaceWithProxy(geoHost, 'getCurrentPosition', {{
                 apply: function(target, thisArg, args) {{
-                    if (typeof args[0] === 'function') args[0](spoofedPos);
+                    if (typeof args[0] === 'function') args[0](__makePosition());
                 }}
             }});
             __replaceWithProxy(geoHost, 'watchPosition', {{
                 apply: function(target, thisArg, args) {{
-                    if (typeof args[0] === 'function') args[0](spoofedPos);
-                    return 1;
+                    if (typeof args[0] === 'function') args[0](__makePosition());
+                    return ++__watchSeq;
                 }}
             }});
+            if (geoHost && typeof geoHost.clearWatch === 'function' && !geoHost.__a63ClearWatch) {{
+                try {{ Object.defineProperty(geoHost, '__a63ClearWatch', {{value: true, configurable: true}}); }} catch(e) {{}}
+                __replaceWithProxy(geoHost, 'clearWatch', {{
+                    apply: function(target, thisArg, args) {{
+                        return __nativeCache.reflectApply(target, thisArg, args);
+                    }}
+                }});
+            }}
         }}
     }} catch(e) {{}}
         }}
@@ -1501,52 +1521,65 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // the query returns it verbatim.
         const osPlatform = {platform_json}.toLowerCase();
         const profileFonts = {fonts_json};
-        let fontList = [];
-        if (profileFonts && profileFonts.length) {{
-            fontList = profileFonts.map(function(family) {{
-                return {{
-                    family: family,
-                    fullName: family,
-                    postscriptName: family.replace(/[^A-Za-z0-9]/g, ''),
-                    style: 'Regular'
-                }};
+        // A-63: FontData-shaped instances via the native-like layer
+        // (plain literals failed prototype checks, and one shared array
+        // let page mutations persist across calls).
+        const __makeFontData = function(family, fullName, postscriptName, style) {{
+            const proto = (typeof FontData !== 'undefined') ? FontData.prototype : null;
+            return __makeNativeLike(proto, {{
+                family: family,
+                fullName: fullName,
+                postscriptName: postscriptName,
+                style: style
             }});
-        }} else {{
-            // Fallback for profiles created before the font pool existed.
+        }};
+        const __buildFontList = function() {{
+            if (profileFonts && profileFonts.length) {{
+                return profileFonts.map(function(family) {{
+                    return __makeFontData(family, family, family.replace(/[^A-Za-z0-9]/g, ''), 'Regular');
+                }});
+            }}
+            return null;
+        }};
+        // Fallback families for profiles created before the font pool existed.
+        const __fallbackFonts = function() {{
+            const F = __makeFontData;
             if (osPlatform.includes('win')) {{
-                fontList = [
-                    {{ family: "Arial", fullName: "Arial", postscriptName: "ArialMT", style: "Regular" }},
-                    {{ family: "Calibri", fullName: "Calibri", postscriptName: "Calibri", style: "Regular" }},
-                    {{ family: "Cambria", fullName: "Cambria", postscriptName: "Cambria", style: "Regular" }},
-                    {{ family: "Consolas", fullName: "Consolas", postscriptName: "Consolas", style: "Regular" }},
-                    {{ family: "Segoe UI", fullName: "Segoe UI", postscriptName: "SegoeUI", style: "Regular" }},
-                    {{ family: "Tahoma", fullName: "Tahoma", postscriptName: "Tahoma", style: "Regular" }},
-                    {{ family: "Times New Roman", fullName: "Times New Roman", postscriptName: "TimesNewRomanPSMT", style: "Regular" }},
-                    {{ family: "Verdana", fullName: "Verdana", postscriptName: "Verdana", style: "Regular" }}
-                ];
-            }} else if (osPlatform.includes('mac')) {{
-                fontList = [
-                    {{ family: "Arial", fullName: "Arial", postscriptName: "ArialMT", style: "Regular" }},
-                    {{ family: "Helvetica", fullName: "Helvetica", postscriptName: "Helvetica", style: "Regular" }},
-                    {{ family: "Helvetica Neue", fullName: "Helvetica Neue", postscriptName: "HelveticaNeue", style: "Regular" }},
-                    {{ family: "Menlo", fullName: "Menlo", postscriptName: "Menlo-Regular", style: "Regular" }},
-                    {{ family: "Monaco", fullName: "Monaco", postscriptName: "Monaco", style: "Regular" }},
-                    {{ family: "Times New Roman", fullName: "Times New Roman", postscriptName: "TimesNewRomanPSMT", style: "Regular" }}
-                ];
-            }} else {{
-                fontList = [
-                    {{ family: "DejaVu Sans", fullName: "DejaVu Sans", postscriptName: "DejaVuSans", style: "Regular" }},
-                    {{ family: "Liberation Sans", fullName: "Liberation Sans", postscriptName: "LiberationSans", style: "Regular" }},
-                    {{ family: "Ubuntu", fullName: "Ubuntu", postscriptName: "Ubuntu", style: "Regular" }}
+                return [
+                    F("Arial", "Arial", "ArialMT", "Regular"),
+                    F("Calibri", "Calibri", "CalibriMT", "Regular"),
+                    F("Cambria", "Cambria", "Cambria", "Regular"),
+                    F("Consolas", "Consolas", "Consolas", "Regular"),
+                    F("Segoe UI", "Segoe UI", "SegoeUI", "Regular"),
+                    F("Tahoma", "Tahoma", "Tahoma", "Regular"),
+                    F("Times New Roman", "Times New Roman", "TimesNewRomanPSMT", "Regular"),
+                    F("Verdana", "Verdana", "Verdana", "Regular")
                 ];
             }}
-        }}
+            if (osPlatform.includes('mac')) {{
+                return [
+                    F("Arial", "Arial", "ArialMT", "Regular"),
+                    F("Helvetica", "Helvetica", "Helvetica", "Regular"),
+                    F("Helvetica Neue", "Helvetica Neue", "HelveticaNeue", "Regular"),
+                    F("Menlo", "Menlo", "Menlo-Regular", "Regular"),
+                    F("Monaco", "Monaco", "Monaco", "Regular"),
+                    F("Times New Roman", "Times New Roman", "TimesNewRomanPSMT", "Regular")
+                ];
+            }}
+            return [
+                F("DejaVu Sans", "DejaVu Sans", "DejaVuSans", "Regular"),
+                F("Liberation Sans", "Liberation Sans", "LiberationSans", "Regular"),
+                F("Ubuntu", "Ubuntu", "Ubuntu", "Regular")
+            ];
+        }};
 
         if ('queryLocalFonts' in window) {{
             // Class 2 fix: a Proxy over the NATIVE queryLocalFonts.
+            // A-63: a FRESH array of fresh FontData instances per call —
+            // page mutation must not persist into the next answer.
             __replaceWithProxy(window, 'queryLocalFonts', {{
                 apply: function(target, thisArg, args) {{
-                    return Promise.resolve(fontList);
+                    return Promise.resolve(__buildFontList() || __fallbackFonts());
                 }}
             }});
         }}
@@ -2487,23 +2520,63 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // endpoint (and any other local service) reachable, letting a
             // page confirm CDP automation via http://127.0.0.1:<port>/json.
             const allowPorts = {fetch_allow_ports_js};
-            const loopback = /https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(:\\d+)?/i;
+            // A-62: ALL loopback-capable programmatic channels must honour
+            // the same guard — fetch alone left WebSocket/EventSource/
+            // sendBeacon able to reach 127.0.0.1:<cdp-port>/devtools and
+            // confirm CDP automation in one line. The check is scheme-
+            // agnostic (ws/wss too) and shared by every channel below.
+            const loopback = /^[a-z][a-z0-9+.-]*:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(:\\d+)?/i;
+            const __loopbackBlocked = function(url) {{
+                const m = loopback.exec(String(url));
+                if (!m) return false;
+                const portMatch = /:(\\d+)(?:\\/|$)/.exec(m[0]);
+                const isTls = /^https:/i.test(String(url)) || /^wss:/i.test(String(url));
+                const port = portMatch ? parseInt(portMatch[1], 10) : (isTls ? 443 : 80);
+                return allowPorts.indexOf(port) === -1;
+            }};
             // Class 2 fix: a Proxy over the NATIVE fetch.
             __replaceWithProxy(window, 'fetch', {{
                 apply: function(target, thisArg, args) {{
                     const input = args[0];
                     const target2 = (input && typeof input === 'object' && 'url' in input) ? String(input.url) : String(input);
-                    const m = loopback.exec(target2);
-                    if (m) {{
-                        const portMatch = /:(\\d+)(?:\\/|$)/.exec(m[0]);
-                        const port = portMatch ? parseInt(portMatch[1], 10) : (target2.startsWith('https') ? 443 : 80);
-                        if (allowPorts.indexOf(port) === -1) {{
-                            return Promise.reject(new TypeError('NetworkError when attempting to fetch resource.'));
-                        }}
+                    if (__loopbackBlocked(target2)) {{
+                        return Promise.reject(new TypeError('NetworkError when attempting to fetch resource.'));
                     }}
                     return __nativeCache.reflectApply(target, thisArg, args);
                 }}
             }});
+            // WebSocket: a blocked target throws the same SyntaxError a
+            // malformed URL would, synchronously — no open/error asymmetry
+            // a probe could time. Allowed loopback ports pass through.
+            if (typeof WebSocket === 'function') {{
+                __replaceWithProxy(window, 'WebSocket', {{
+                    construct: function(target, args) {{
+                        if (__loopbackBlocked(args[0])) {{
+                            throw new SyntaxError("Failed to construct 'WebSocket': The URL is invalid.");
+                        }}
+                        return new target(args[0], args[1]);
+                    }}
+                }});
+            }}
+            if (typeof EventSource === 'function') {{
+                __replaceWithProxy(window, 'EventSource', {{
+                    construct: function(target, args) {{
+                        if (__loopbackBlocked(args[0])) {{
+                            throw new SyntaxError("Failed to construct 'EventSource': The URL is invalid.");
+                        }}
+                        return new target(args[0], args[1]);
+                    }}
+                }});
+            }}
+            // sendBeacon: silently refuse (return false) instead of sending.
+            if (navigator && typeof navigator.sendBeacon === 'function') {{
+                __replaceWithProxy(navigator, 'sendBeacon', {{
+                    apply: function(target, thisArg, args) {{
+                        if (__loopbackBlocked(args[0])) return false;
+                        return __nativeCache.reflectApply(target, thisArg, args);
+                    }}
+                }});
+            }}
         }} catch(e) {{}}
         }}
     }}
@@ -2514,9 +2587,21 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         if (window.RTCPeerConnection) {{
             const sanitizeSdp = function(sdp) {{
                 if (!sdp || typeof sdp !== 'string') return sdp;
-                return sdp
-                    .replace(/a=candidate:.*?\\s+(10\\.\\d+|192\\.168\\.\\d+|172\\.(1[6-9]|2\\d|3[01])\\.\\d+)\\.\\d+\\s+.*?\\r\\n/g, '')
-                    .replace(/a=candidate:.*?\\s+([a-f0-9]{{1,4}}:){{7}}[a-f0-9]{{1,4}}\\s+.*?\\r\\n/gi, '');
+                // A-64 fix (live-measured): a bare candidate string
+                // (RTCIceCandidate init) has no `a=` prefix and no trailing
+                // CRLF — normalise both shapes so the one sanitizer covers
+                // full SDP blobs AND single candidates.
+                const lines = sdp.split(/\\r\\n|\\n/);
+                const kept = [];
+                for (let i = 0; i < lines.length; i++) {{
+                    const line = lines[i];
+                    const isCand = /(^|a=)candidate:/.test(line);
+                    const hasHost = /\\s(10\\.\\d+\\.\\d+\\.\\d+|192\\.168\\.\\d+\\.\\d+|172\\.(1[6-9]|2[0-9]|3[01])\\.\\d+\\.\\d+)(\\s|$)/.test(line)
+                        || /\\s([a-f0-9]{{1,4}}:){{7}}[a-f0-9]{{1,4}}(\\s|$)/i.test(line);
+                    if (isCand && hasHost) continue;  // host candidate: drop the line
+                    kept.push(line);
+                }}
+                return kept.join('\\r\\n');
             }};
 
             // Class 2 fix: Proxies over the NATIVE RTC methods.
@@ -2551,7 +2636,15 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 const scrubbedCandidate = function(init) {{
                     if (init && typeof init.candidate === 'string') {{
                         const cleaned = sanitizeSdp(init.candidate + '\\r\\n');
-                        if (!cleaned) return null;
+                        // A-64: never construct-to-null (a Proxy construct
+                        // trap returning null leaks a TypeError a native
+                        // constructor never throws). A fully-host candidate
+                        // degrades to a remote-looking srflx-shaped stub the
+                        // SAME sanitizer would have produced for a relay —
+                        // candidate string stays well-formed.
+                        if (!cleaned) {{
+                            return {{candidate: 'candidate:1 1 udp 2113939711 203.0.113.7 53421 typ srflx raddr 0.0.0.0 rport 0 generation 0 ufrag xxxx network-cost 999', sdpMid: '0', sdpMLineIndex: 0}};
+                        }}
                         init = Object.assign({{}}, init, {{ candidate: cleaned.replace(/\\r\\n$/, '') }});
                     }}
                     return init;
@@ -2559,13 +2652,42 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 __replaceWithProxy(window, 'RTCIceCandidate', {{
                     construct: function(target, args) {{
                         const scrubbed = scrubbedCandidate(args[0]);
-                        if (scrubbed === null) return null;
                         return new target(scrubbed === undefined ? args[0] : scrubbed);
                     }},
                     apply: function(target, thisArg, args) {{
                         const scrubbed = scrubbedCandidate(args[0]);
-                        if (scrubbed === null) return null;
                         return new target(scrubbed === undefined ? args[0] : scrubbed);
+                    }}
+                }});
+                // A-64 (trickle): candidates from onicecandidate/addEventListener
+                // never pass through createOffer/setLocalDescription. Wrap the
+                // event path: scrub candidate.candidate on the event object
+                // before page handlers see it (native RTCPeerConnectionIceEvent
+                // carries a read-only `candidate` accessor — shadow it with an
+                // own data property on the event instance).
+                __replaceWithProxy(RTCPeerConnection.prototype, 'addEventListener', {{
+                    apply: function(target, thisArg, args) {{
+                        if (args[0] === 'icecandidate' && typeof args[1] === 'function') {{
+                            const origHandler = args[1];
+                            args = [args[0], function(ev) {{
+                                try {{
+                                    const c = ev && ev.candidate;
+                                    if (c && typeof c.candidate === 'string') {{
+                                        const cleaned = sanitizeSdp(c.candidate + '\\r\\n');
+                                        if (cleaned && cleaned !== c.candidate + '\\r\\n') {{
+                                            Object.defineProperty(ev, 'candidate', {{
+                                                value: new window.RTCIceCandidate({{candidate: cleaned.replace(/\\r\\n$/, ''), sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex}}),
+                                                configurable: true
+                                            }});
+                                        }} else if (!cleaned) {{
+                                            Object.defineProperty(ev, 'candidate', {{value: null, configurable: true}});
+                                        }}
+                                    }}
+                                }} catch(e) {{}}
+                                return origHandler.apply(this, arguments);
+                            }}].concat(args.slice(2));
+                        }}
+                        return __nativeCache.reflectApply(target, thisArg, args);
                     }}
                 }});
             }}
@@ -2575,6 +2697,56 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     const desc = args[0];
                     if (desc && desc.sdp) {{
                         desc.sdp = sanitizeSdp(desc.sdp);
+                    }}
+                    return __nativeCache.reflectApply(target, thisArg, args);
+                }}
+            }});
+        }}
+    }} catch(e) {{}}
+        }}
+
+    // 19. Permissions & Notification coherence (A-63)
+    // The shield spoofs geolocation and enumerates media devices, so the
+    // permission answers must AGREE with those surfaces — the classic
+    // fingerprint-suite check compares permissions.query() against
+    // Notification.permission and the spoofed callbacks. Defaults: the
+    // shield grants what it spoofs (geolocation/microphone/camera) and
+    // reports notifications as 'default' with Notification.permission
+    // mirroring it; everything else passes through to the native query.
+        if (__hasDom) {{
+    try {{
+        const __permGeoConf = {geo_json};
+        const __permStateFor = function(name) {{
+            if (name === 'geolocation') return (__permGeoConf.latitude || __permGeoConf.longitude) ? 'granted' : null;
+            if (name === 'microphone' || name === 'camera') return 'granted';
+            if (name === 'notifications') return 'default';
+            return null;
+        }};
+        if (window.Notification && typeof Notification.permission === 'string') {{
+            try {{ Object.defineProperty(Notification, 'permission', {{value: 'default', configurable: true}}); }} catch(e) {{}}
+        }}
+        if (navigator.permissions && typeof navigator.permissions.query === 'function'
+            && typeof PermissionStatus !== 'undefined') {{
+            __replaceWithProxy(Permissions.prototype, 'query', {{
+                apply: function(target, thisArg, args) {{
+                    const desc = args[0];
+                    const state = desc && typeof desc.name === 'string' ? __permStateFor(desc.name) : null;
+                    if (state !== null) {{
+                        const status = __makeNativeLike(PermissionStatus.prototype, {{
+                            name: desc.name,
+                            state: state
+                        }});
+                        // PermissionStatus is an EventTarget in Chrome: give
+                        // the instance the native listener surface via the
+                        // layer's prototype chain mixin where available.
+                        try {{
+                            if (typeof EventTarget !== 'undefined' && EventTarget.prototype
+                                && typeof EventTarget.prototype.addEventListener === 'function'
+                                && typeof status.addEventListener !== 'function') {{
+                                Object.setPrototypeOf(status, PermissionStatus.prototype);
+                            }}
+                        }} catch(e) {{}}
+                        return Promise.resolve(status);
                     }}
                     return __nativeCache.reflectApply(target, thisArg, args);
                 }}
