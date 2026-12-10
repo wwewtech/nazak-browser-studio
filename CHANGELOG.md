@@ -2,9 +2,9 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-55…A-70 Hardening Implementation
+## Unreleased — A-55…A-72 Hardening Implementation
 
-Suite: **1134 passed, 6 deselected** (1140 collected). This entry lands the fixes the v1.15.5 audit scoped; each item below is implemented with regression tests and, where a browser surface is involved, a real-Chrome raw-CDP probe (no Playwright in the measuring harness).
+Suite: **1136 passed, 6 deselected** (1142 collected). This entry lands the fixes the v1.15.5 audit scoped; each item below is implemented with regression tests and, where a browser surface is involved, a real-Chrome raw-CDP probe (no Playwright in the measuring harness).
 
 - **A-55 (P0) — Runtime exposure closed across the whole transport.** The raw injector no longer leaves `Runtime` enabled: `Runtime.addBinding` is installed after a bounded enable→disable context burst and the domain stays OFF for every session (live-measured on Chrome 158: `bindingCalled` is delivered with Runtime disabled, and re-`addBinding` after navigation — without enable — restores delivery). Post-navigation re-injection refreshes the context map, so gestures are not rejected as `unknown-context`. Production Playwright imports (synchronizer, warmup, provisioner, uploaders, CLI) moved to the patched `rebrowser_playwright==1.64.102` in its default `addBinding` mode; `pyproject.toml`, `requirements.txt` and `NazakBrowserStudio.spec` collect the patched driver so the packaged exe cannot silently ship the stock one.
 - **A-58 (P1) — `matchMedia` returns genuine `MediaQueryList` objects.** The native function always runs first; only the instance's `matches` is shadowed when the profile must answer differently (light scheme, no reduced-motion, profile DPR with min/max/exact semantics). Prototype, `media`, listeners and dispatch stay native; compound queries keep native semantics.
@@ -21,6 +21,8 @@ Suite: **1134 passed, 6 deselected** (1140 collected). This entry lands the fixe
 - **A-68 (P1) — uploader clicks travel.** YouTube and Instagram uploaders route locator clicks through a curved cursor move + trusted mouse click (`human_click_locator`, bounding-box centre, per-page cursor continuity) instead of teleporting `locator.click()`; inter-step pauses are jittered.
 - **A-69 (P1) — AnalyserNode carries the audio noise.** `getFloatTimeDomainData`/`getByteTimeDomainData` receive the same phased noise pass as `getChannelData`, so analyser-vs-buffer diffs cannot cancel it.
 - **A-70 (P1) — plugin enumeration + visualViewport coherence.** Plugin/MimeType entries are enumerable+writable like the native collections (Object.keys no longer empty); `visualViewport` is a native-shaped layer following the spoofed inner size with a rescaled `scale` instead of leaking the real viewport.
+- **A-71 (P1) — Client Hints grease matches stock Chrome.** Live-measured: Chrome 158 reports brands ordered Chromium → `Not.A/Brand` "24" → Google Chrome (grease full version "24.0.0.0"), not the old hardcoded `Not(A:Brand` "99" pinned last on every profile. The CDP metadata builder now synthesises that stock shape and honours a profile-authored grease entry verbatim, so the CDP and JS surfaces agree by construction.
+- **A-72 (P2) — attach is no longer a frozen-page timing signal.** With `waitForDebuggerOnStart` the target waits paused for the injector; the independent emulation overrides and document-script registration are now fired concurrently (gather), leaving only Page.enable and the Runtime burst ordered — less frozen time for a timing probe to measure.
 
 ## v1.15.5 — External Anti-Detect Research & Hardening Roadmap (2026-11-24)
 
