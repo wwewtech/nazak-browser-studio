@@ -7,11 +7,13 @@
 > claim marked *measured* below was verified against a real Chrome launched through the
 > product's own start path, with a plain Chrome as the control in the same run.
 >
-> **v1.15.5 status:** the external A-55…A-61 audit is a **roadmap, not a set of shipped
-> fixes**. See [External Audit A-55…A-61](ANTIDETECT_AUDIT_A55_A61.md) for confirmed
-> findings, rejected techniques and acceptance criteria. Sections 2–4 describe the
-> implementation that exists today; they must not be read as evidence that the new
-> Runtime, native-override, media-query or synchronizer candidates are already closed.
+> **Post-v1.15.5 status:** the external A-55…A-61 candidates are **implemented**
+> (see [External Audit A-55…A-61](ANTIDETECT_AUDIT_A55_A61.md) implementation
+> notes and the Unreleased CHANGELOG entry). Runtime is no longer kept enabled
+> by the injector or the patched Playwright driver, screen/DPR/locale are
+> Chrome-owned where CDP allows it, `matchMedia` returns genuine
+> `MediaQueryList` objects, and the synchronizer paths/input/guard state are
+> hardened. Sections 2–4 describe the current implementation.
 
 ---
 
@@ -289,5 +291,5 @@ don't, we measure it, fix it and pin it with a regression test — the 30+ findi
 
 *This guide tracks the state of the shield as of the v1.15.x audit. When the shield
 changes materially, this page changes with it — see the
-[CHANGELOG](../CHANGELOG.md) for the finding-by-finding history (A-01…A-54), and the
-[external A-55…A-61 audit](ANTIDETECT_AUDIT_A55_A61.md) for the open hardening roadmap.*
+[CHANGELOG](../CHANGELOG.md) for the finding-by-finding history (A-01…A-61), and the
+[external A-55…A-61 audit](ANTIDETECT_AUDIT_A55_A61.md) for the confirmed findings and their implemented fixes.*

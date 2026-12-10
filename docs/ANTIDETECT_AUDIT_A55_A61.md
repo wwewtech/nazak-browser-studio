@@ -1,6 +1,6 @@
 # Anti-Detect External Audit — A-55…A-61
 
-**Status:** research completed; **none of A-55…A-61 is implemented yet**.
+**Status:** research completed; **A-55…A-61 implemented** (see the implementation notes at the end of each section and the Unreleased CHANGELOG entry). This document was written at audit time (2026-11-24) as the scope record; the per-section notes below record what actually landed.
 
 **Audit date:** 2026-11-24.
 
@@ -149,3 +149,13 @@ Use an ordinary `Symbol()` and transfer guard state when the binding wrapper is 
 5. **A-61** as a bounded reflection cleanup.
 
 Every item needs its own `fix(antidetect): A-NN …` commit and full gates. This audit document is not a substitute for those fixes.
+
+## Implementation notes (landed)
+
+- **A-55:** injector keeps Runtime disabled (bounded `_collect_runtime_contexts` burst; live-verified `bindingCalled` delivery with the domain off and after navigation via re-`addBinding`); context map refreshed on re-injection. Production imports moved to `rebrowser_playwright==1.64.102` (default addBinding mode); `pyproject.toml`, `requirements.txt`, `NazakBrowserStudio.spec` updated together.
+- **A-56:** `Emulation.setDeviceMetricsOverride` with `width=0, height=0` (live-verified: screen/DPR native, viewport untouched); shield keeps avail*/depth/geometry.
+- **A-57:** `Emulation.setLocaleOverride` from the profile's primary language (live-verified Intl default locale); explicit-locale Intl hooks retained.
+- **A-58:** native `matchMedia` first, only `matches` shadowed; min/max/exact DPR; genuine `MediaQueryList`.
+- **A-59:** per-worker cursor state, quadratic-Bezier eased paths, exact landing.
+- **A-60:** visibility/focus gate before trusted input; drops counted; no focus emulation.
+- **A-61:** ordinary `Symbol` guard state found by own-symbol scan; no registry token.
