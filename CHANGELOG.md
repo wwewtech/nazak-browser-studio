@@ -2,6 +2,18 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
+## Unreleased — A-55…A-61 Hardening Implementation
+
+Suite: **1125 passed, 6 deselected** (1131 collected). This entry lands the fixes the v1.15.5 audit scoped; each item below is implemented with regression tests and, where a browser surface is involved, a real-Chrome raw-CDP probe (no Playwright in the measuring harness).
+
+- **A-55 (P0) — Runtime exposure closed across the whole transport.** The raw injector no longer leaves `Runtime` enabled: `Runtime.addBinding` is installed after a bounded enable→disable context burst and the domain stays OFF for every session (live-measured on Chrome 158: `bindingCalled` is delivered with Runtime disabled, and re-`addBinding` after navigation — without enable — restores delivery). Post-navigation re-injection refreshes the context map, so gestures are not rejected as `unknown-context`. Production Playwright imports (synchronizer, warmup, provisioner, uploaders, CLI) moved to the patched `rebrowser_playwright==1.64.102` in its default `addBinding` mode; `pyproject.toml`, `requirements.txt` and `NazakBrowserStudio.spec` collect the patched driver so the packaged exe cannot silently ship the stock one.
+- **A-58 (P1) — `matchMedia` returns genuine `MediaQueryList` objects.** The native function always runs first; only the instance's `matches` is shadowed when the profile must answer differently (light scheme, no reduced-motion, profile DPR with min/max/exact semantics). Prototype, `media`, listeners and dispatch stay native; compound queries keep native semantics.
+- **A-56 (P1) — physical screen/DPR owned by Chrome.** `Emulation.setDeviceMetricsOverride` with `width=0, height=0` sets only `screenWidth/screenHeight` + `deviceScaleFactor` (live-verified: viewport untouched). The shield keeps `avail*`, colour depth and the derived window geometry CDP does not cover.
+- **A-57 (P1) — browser-level locale.** `Emulation.setLocaleOverride` with the profile's primary language; Intl's default locale becomes Chrome-owned (live-verified), while the shield's explicit-locale hooks remain for unspecified-locale calls.
+- **A-59 (P2) — synchronizer cursor paths.** Replicated clicks now start from the worker's last cursor position, follow a quadratic-Bezier path with distance-derived steps and ease-in-out timing, and land exactly on target (replacing five fixed linear steps from `(0,0)`).
+- **A-60 (P1) — no trusted input into hidden documents.** Before dispatch the worker page must report `visibilityState === 'visible'` and `document.hasFocus()`; skips are counted on the session. Focus emulation is deliberately not used.
+- **A-61 (P2) — guard state leaves the global Symbol registry.** The synchronizer client uses an ordinary `Symbol` plus an own-symbol scan for prior state; `Symbol.keyFor` can no longer recover the token.
+
 ## v1.15.5 — External Anti-Detect Research & Hardening Roadmap (2026-11-24)
 
 **Documentation/release-engineering release. No production anti-detect implementation is changed in this version.** A-55…A-61 below are confirmed source-level findings or measured external techniques selected for implementation — not completed fixes. Their acceptance criteria and implementation boundaries are recorded in the new [external audit report](docs/ANTIDETECT_AUDIT_A55_A61.md); each subsequent fix must land separately with regression tests and a real-Chrome control.
