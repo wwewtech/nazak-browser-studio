@@ -982,7 +982,14 @@ def test_a73_launch_switches_carry_no_automation_tells():
     MediaRouter disabling (Patchright #256). None may reach Chrome.
     Measured clean in launcher; this pins it."""
     launcher = (REPO_ROOT / "nazak" / "core" / "browser_launcher.py").read_text(encoding="utf-8")
-    for tell in ("disable-popup-blocking", "disable-ipc-flooding-protection", "ThirdPartyStoragePartitioning", "MediaRouter", "--enable-automation", "--headless"):
+    for tell in (
+        "disable-popup-blocking",
+        "disable-ipc-flooding-protection",
+        "ThirdPartyStoragePartitioning",
+        "MediaRouter",
+        "--enable-automation",
+        "--headless",
+    ):
         assert tell not in launcher, f"automation launch tell present: {tell} (A-73)"
 
 
