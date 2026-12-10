@@ -511,7 +511,12 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         }};
         Object.getOwnPropertyNames(handler).forEach(function(trap) {{
             if (trap === 'setPrototypeOf') return;
-            newHandler[trap] = function() {{
+            // A-78 (external detector, live): a computed-property trap shows
+            // in SUCCESSFUL call stacks as 'newHandler.<computed> [as apply]'
+            // — the catch-path sanitiser below cannot help there, because
+            // nothing throws. Give every trap a plain, boring name so the
+            // frame reads like ordinary page code ('at apply').
+            const trapFn = function() {{
                 const isTrapFrame = (line) =>
                     /^(?:\\s*at\\s+)?(?:Object\\.)?newHandler\\.<computed> \\[as \\w+\\]/.test(line) ||
                     /^(?:\\s*at\\s+)?Object\\.apply \\(<anonymous>:\\d+:\\d+\\)\\s*$/.test(line);
@@ -543,6 +548,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     if (!customFormatter) Error.stackTraceLimit = previousLimit;
                 }}
             }};
+            try {{ Object.defineProperty(trapFn, 'name', {{value: trap, configurable: true}}); }} catch(e) {{}}
+            newHandler[trap] = trapFn;
         }});
         return newHandler;
     }};

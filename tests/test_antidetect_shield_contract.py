@@ -858,7 +858,7 @@ def test_a44_error_stack_state_is_restored_and_callsite_type_is_preserved():
     string.  Capture depth must be scoped with finally, and array stacks must
     be filtered without string coercion (A-44)."""
     src = _generated_js()
-    trap = src[src.find("newHandler[trap] = function()") :][:2400]
+    trap = src[src.find("const trapFn = function()") :][:2400]
     assert "finally {" in trap, "the stack limit must always be restored (A-44)"
     assert "if (!customFormatter) Error.stackTraceLimit = previousLimit;" in trap
     assert "Array.isArray(err.stack)" in trap
@@ -973,6 +973,21 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "VisualViewport.prototype" in vv, "the visualViewport layer must be native-shaped (A-70)"
     assert "vvScaleFix" in vv
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
+
+
+def test_a78_proxy_traps_carry_plain_names():
+    """A-78 (external rebrowser-bot-detector, live): proxy trap frames in
+    SUCCESSFUL call stacks read 'newHandler.<computed> [as apply]' — the
+    catch-path sanitiser cannot help when nothing throws. Every trap must
+    carry a plain function name (e.g. 'apply') via defineProperty, so the
+    frame is indistinguishable from ordinary page code."""
+    src = _generated_js()
+    block = src[src.find("const __stripProxyFromErrors") :][:8000]
+    assert "const trapFn = function()" in block
+    assert "Object.defineProperty(trapFn, 'name'" in block
+    assert "newHandler[trap] = trapFn" in block
+    # and the computed-assignment form that produced '<computed>' is gone
+    assert "newHandler[trap] = function()" not in block
 
 
 def test_a75_auth_handler_never_blocks_injector_pump():
