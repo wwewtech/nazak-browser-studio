@@ -233,6 +233,7 @@ PROBE = r"""() => {
   });
   t('webgl_ext_shape', () => {
     const c1 = document.createElement('canvas'); const g1 = c1.getContext('webgl');
+    if (!g1) return 'no-ctx';
     const ext = g1.getExtension('WEBGL_debug_renderer_info');
     return ext ? ('getParameter=' + typeof ext.getParameter) : 'no-ext';
   });

@@ -338,6 +338,13 @@ class BrowserLauncher:
             "--disable-hang-monitor",
             "--disable-prompt-on-repost",
             "--disable-breakpad",
+            # Software WebGL fallback must stay available on GPU-less hosts
+            # (headless CI/VPS): recent Chromium returns null from
+            # getContext('webgl') without it — a null WebGL context is a far
+            # stronger tell than the SwiftShader renderer, whose identity the
+            # shield already spoofs via the UNMASKED_* parameters. On hosts
+            # with a real GPU the flag is inert (fallback path only).
+            "--enable-unsafe-swiftshader",
         ]
 
         primary_lang = fp.language.split(",")[0].strip() if fp.language else "en-US"
