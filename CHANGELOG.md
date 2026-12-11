@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-103
+## Unreleased — A-94…A-104
 
-Suite: **1164 passed, 6 deselected** (1170 collected).
+Suite: **1165 passed, 6 deselected** (1171 collected).
+
+- **A-104 (verified clean) — visibility/locks/credentials native.** Live matrix probe: `visibilityState`/`hasFocus` report real document state, `navigator.locks` matches main/worker, credentials/ink/pdfViewerEnabled are main-realm native. None are hooked; pinned.
 
 - **A-103 (verified clean) — `window.chrome` surface is stock.** Live matrix probe: keys are exactly `loadTimes`/`csi`/`app`, `chrome.runtime` absent as in stock Chrome, `navigator.vendor` coherent main/worker. The shield never touches `window.chrome`; pinned.
 

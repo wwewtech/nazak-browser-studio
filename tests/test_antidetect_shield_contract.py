@@ -977,6 +977,16 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a104_visibility_locks_credentials_are_native():
+    """A-104 (live matrix probe): visibilityState/hasFocus report the real
+    document state, navigator.locks matches main/worker, credentials/ink/
+    pdfViewerEnabled are main-realm native surfaces. None of them are
+    hooked by the shield; pinned."""
+    src = _generated_js()
+    for tell in ("hasFocus", "navigator.locks", "navigator.credentials", "pdfViewerEnabled"):
+        assert tell not in src, f"shield hooks a native surface it must leave alone: {tell} (A-104)"
+
+
 def test_a103_window_chrome_surface_is_stock():
     """A-103 (live matrix probe): window.chrome carries exactly the stock
     keys (loadTimes/csi/app), chrome.runtime is absent as in stock
