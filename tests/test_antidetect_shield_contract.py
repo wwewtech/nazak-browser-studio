@@ -977,6 +977,18 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a109_default_voice_matches_persona_language():
+    """A-109 (live probe): the default voice used to be chosen[0] after a
+    seeded shuffle — a ja-JP persona got an en-IN default. The default
+    must be a voice in the profile's primary language (base-language
+    fallback, then first)."""
+    src = _generated_js()
+    block = src[src.find("const pickSubset") :][:1600]
+    assert "primaryLang" in block
+    assert "defIdx" in block
+    assert "chosen[defIdx]" in block
+
+
 def test_a108_intl_formats_coherent_across_realms():
     """A-108 (live matrix probe): default-locale currency/date/number
     formats and the resolved timeZone agree exactly between main and

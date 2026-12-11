@@ -221,6 +221,9 @@ chrome.webRequest.onAuthRequired.addListener(
     languages_json = json.dumps(
         fp.languages if fp.languages else [lang.strip() for lang in fp.language.split(",") if lang.strip()]
     )
+    # A-109: the profile's primary language drives the default-voice choice.
+    _langs = fp.languages if fp.languages else [lang.strip() for lang in fp.language.split(",") if lang.strip()]
+    primary_language_json = json.dumps(_langs[0] if _langs else "en-US")
     media_devs_json = json.dumps([d.model_dump() for d in fp.media_devices])
     # Hunt A-16: the installed font pool is part of the profile.
     fonts_json = json.dumps(list(getattr(fp, "fonts", []) or []))
@@ -2059,7 +2062,19 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     const tmp = out[i]; out[i] = out[j]; out[j] = tmp;
                 }}
                 const chosen = out.slice(0, keep);
-                chosen[0] = Object.assign({{}}, chosen[0], {{ default: true }});
+                // A-109 (live probe): the default voice was chosen[0] after a
+                // seeded shuffle — a ja-JP persona got an en-IN default. A
+                // real machine's default matches the OS display language:
+                // prefer a voice in the profile's first language, falling
+                // back to the first entry only when the pool has none.
+                const primaryLang = {primary_language_json};
+                let defIdx = chosen.findIndex(function(v) {{ return v.lang === primaryLang; }});
+                if (defIdx < 0) {{
+                    const primaryBase = primaryLang.split('-')[0];
+                    defIdx = chosen.findIndex(function(v) {{ return v.lang.split('-')[0] === primaryBase; }});
+                }}
+                if (defIdx < 0) defIdx = 0;
+                chosen[defIdx] = Object.assign({{}}, chosen[defIdx], {{ default: true }});
                 return chosen;
             }};
             let voicesData;
