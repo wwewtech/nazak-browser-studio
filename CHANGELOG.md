@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-97
+## Unreleased — A-94…A-98
 
-Suite: **1158 passed, 6 deselected** (1164 collected).
+Suite: **1159 passed, 6 deselected** (1165 collected).
+
+- **A-98 (P2) — `navigator.connection` values are seed-derived.** The object reported the host link (identical quantised rtt/downlink on every farm profile). Values now derive from the profile seed with Chrome's quantisation and a coherent `effectiveType`; the native-shaped layer shadows the prototype `onchange` accessor whose getter threw Illegal invocation on a synthetic receiver (live-diagnosed during development).
 
 - **A-97 (verified clean) — voices load asynchronously like native.** Live probe: first `getVoices()` answers `[]`, `voiceschanged` fires asynchronously on the real `speechSynthesis`, later reads return the same profile-pool objects (zero own props, `SpeechSynthesisVoice` in chain). The A-34 emulation is correct; pinned by contract.
 
