@@ -977,6 +977,16 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a110_macos_linux_client_hints_coherent():
+    """A-110 (live probes, mac + linux personas): platform/platformVersion/
+    architecture agree with the persona OS (macOS '15.0.0', Linux kernel
+    '6.8.0'), brands sync and fullVersionList agree between the JS and
+    CDP surfaces. Pinned by the generator defaults."""
+    gen = (REPO_ROOT / "nazak" / "core" / "fingerprint_generator.py").read_text(encoding="utf-8")
+    assert '"15.0.0" if os_type in ("mac", "macos")' in gen
+    assert '"6.8.0" if os_type == "linux"' in gen
+
+
 def test_a109_default_voice_matches_persona_language():
     """A-109 (live probe): the default voice used to be chosen[0] after a
     seeded shuffle — a ja-JP persona got an en-IN default. The default

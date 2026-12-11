@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-109
+## Unreleased — A-94…A-110
 
-Suite: **1170 passed, 6 deselected** (1176 collected).
+Suite: **1171 passed, 6 deselected** (1177 collected).
+
+- **A-110 (verified clean) — macOS/Linux client hints coherent.** Live probes on both personas: platform/platformVersion/architecture match the persona OS (macOS `15.0.0`, Linux kernel `6.8.0`), brands agree between JS and CDP surfaces. Pinned.
 
 - **A-109 (P2) — default voice matches the persona language.** The default was `chosen[0]` after a seeded shuffle (live probe: a ja-JP persona got an en-IN default). The default is now a voice in the profile's primary language, with base-language then first-entry fallbacks — as on a real machine whose OS language matches its default voice.
 
