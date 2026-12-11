@@ -977,6 +977,19 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a98_connection_values_are_seed_derived():
+    """A-98 (live probe): navigator.connection reported the HOST link —
+    identical quantised rtt/downlink on every farm profile. Values must
+    be seed-derived with Chrome quantisation, effectiveType coherent,
+    native-shaped layer (no own props), and onchange must not throw
+    Illegal invocation on the synthetic receiver."""
+    src = _generated_js()
+    block = src[src.find("// 19b. Network Information coherence") :][:2600]
+    assert "__connSeed" in block
+    assert "Object.getPrototypeOf(__connObj), 'onchange'" in block
+    assert "__makeNativeLike(__connProto" in block
+
+
 def test_a97_voices_load_asynchronously_with_event():
     """A-97 (live probe): first getVoices() answers [], voiceschanged
     fires asynchronously, later reads return the profile pool as stable

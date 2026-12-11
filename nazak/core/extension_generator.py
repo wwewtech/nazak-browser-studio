@@ -2985,6 +2985,61 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         }}
     }} catch(e) {{}}
 
+    // 19b. Network Information coherence (A-98)
+    // navigator.connection reported the HOST link (rtt/downlink) —
+    // identical quantised values on every profile of a farm is a
+    // clustering signal. Values are derived from the profile seed with
+    // Chrome's quantisation (rtt in 25 ms steps, downlink in 0.05 Mbps
+    // steps) and effectiveType coherent with them; the object is a
+    // native-shaped layer over NetworkInformation.prototype (no own
+    // properties, onchange surface inherited).
+        if (__hasDom) {{
+    try {{
+        if (typeof NetworkInformation !== 'undefined' && navigator.connection) {{
+            const __connSeed = ({fp.canvas_noise_seed} >>> 0) || 1;
+            let __cs = (__connSeed ^ 0x9e3779b9) >>> 0;
+            const __crand = function() {{
+                __cs = (__cs * 1664525 + 1013904223) >>> 0;
+                return (__cs >>> 8) / 16777216;
+            }};
+            const __rttMs = 25 * (1 + Math.floor(__crand() * 4));        // 25..100
+            const __downMbps = Math.max(0.4, Math.round((0.5 + __crand() * 9.5) * 20) / 20);
+            const __effType = __downMbps >= 5 ? '4g' : (__downMbps >= 1.5 ? '4g' : (__downMbps >= 0.7 ? '3g' : '2g'));
+            const __connProto = NetworkInformation.prototype;
+            const __connObj = __makeNativeLike(__connProto, {{
+                effectiveType: __effType,
+                rtt: __rttMs,
+                downlink: __downMbps,
+                saveData: false,
+                type: 'unknown'
+            }});
+            // onchange is an EventHandler accessor on the native prototype;
+            // its getter throws Illegal invocation on a synthetic receiver.
+            // Shadow it with a plain null data property on the layer (the
+            // fresh native object's onchange reads null too).
+            try {{
+                Object.defineProperty(Object.getPrototypeOf(__connObj), 'onchange', {{
+                    value: null, writable: true, configurable: true, enumerable: true
+                }});
+            }} catch(e) {{}}
+            const __connDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'connection');
+            if (__connDesc && __connDesc.get) {{
+                const connGetter = new Proxy(__connDesc.get, __stripProxyFromErrors({{
+                    apply: function(target, thisArg, args) {{
+                        return __connObj;
+                    }}
+                }}));
+                __proxyTargets.set(connGetter, __connDesc.get);
+                __redirectToString(connGetter, __connDesc.get);
+                Object.defineProperty(Navigator.prototype, 'connection', {{
+                    get: connGetter, configurable: true,
+                    enumerable: __connDesc.enumerable
+                }});
+            }}
+        }}
+    }} catch(e) {{}}
+        }}
+
     // 20. CSS system-color coherence (A-80)
     // System colours (ActiveText and friends) come from the HOST OS —
     // a claimed-Windows persona on a Linux Chrome reports the Linux
