@@ -426,7 +426,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         return {{
             toStringStr: Function.prototype.toString + '',
             reflectGet: Reflect.get.bind(Reflect),
-            reflectApply: Reflect.apply.bind(Reflect)
+            reflectApply: Reflect.apply.bind(Reflect),
+            reflectConstruct: Reflect.construct.bind(Reflect)
         }};
     }})();
 
@@ -2949,6 +2950,46 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             try {{ Object.defineProperty(__gcsHook, 'name', {{value: 'getComputedStyle', configurable: true}}); }} catch(e) {{}}
             try {{ Object.defineProperty(window, 'getComputedStyle', {{value: __gcsHook, writable: true, configurable: true, enumerable: true}}); }} catch(e) {{}}
         }}
+    }} catch(e) {{}}
+        }}
+
+    // 21. Blob native line endings follow the persona OS (A-81)
+    // endings:'native' normalises line breaks to the HOST platform
+    // (measured: LF -> CRLF on Windows) — a Linux/macOS persona hosted on
+    // Windows leaked CRLF via blob.size (the Camoufox/DataDome class).
+    // For non-Windows personas the constructor is wrapped: native parts
+    // are normalised to LF before delegating to the real Blob. Windows
+    // personas keep the fully native path (the host may itself be Linux,
+    // where the native conversion already went the wrong way… in that
+    // case parts are normalised to CRLF instead).
+        if (__hasDom) {{
+    try {{
+        const __personaIsWin = {platform_json}.toLowerCase().includes('win');
+        const __nativeEol = __personaIsWin ? '\\r\\n' : '\\n';
+        const __toPersonaEol = function(s) {{
+            if (typeof s !== 'string') return s;
+            const flat = s.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');
+            return __nativeEol === '\\n' ? flat : flat.replace(/\\n/g, '\\r\\n');
+        }};
+        // Proxy over the NATIVE constructor: instanceof/prototype stay
+        // native-shaped (a hand-written wrapper broke
+        // Object.getPrototypeOf(b).constructor === Blob in live probe).
+        const __blobProxy = new Proxy(window.Blob, __stripProxyFromErrors({{
+            construct: function(target, args, newTarget) {{
+                try {{
+                    const opts = args[1];
+                    if (opts && opts.endings === 'native' && Array.isArray(args[0])) {{
+                        const mapped = args[0].map(function(p) {{
+                            return typeof p === 'string' ? __toPersonaEol(p) : p;
+                        }});
+                        const ropts = Object.assign({{}}, opts, {{endings: 'transparent'}});
+                        args = [mapped, ropts];
+                    }}
+                }} catch(e) {{}}
+                return __nativeCache.reflectConstruct(target, args, newTarget);
+            }}
+        }}));
+        try {{ Object.defineProperty(window, 'Blob', {{value: __blobProxy, writable: true, configurable: true, enumerable: true}}); }} catch(e) {{}}
     }} catch(e) {{}}
         }}
 

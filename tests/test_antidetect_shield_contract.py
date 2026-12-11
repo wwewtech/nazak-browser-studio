@@ -975,6 +975,24 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a81_blob_native_endings_follow_persona_os():
+    """A-81 (Camoufox/DataDome class, live-measured): Blob endings:'native'
+    normalises to the HOST platform (LF->CRLF on Windows). A non-Windows
+    persona hosted on Windows leaked CRLF via blob bytes/size. The shield
+    wraps the Blob constructor (Proxy over native, reflectConstruct with
+    the trap's newTarget) and normalises native parts to the persona EOL,
+    delegating with endings:'transparent'."""
+    src = _generated_js()
+    block = src[src.find("// 21. Blob native line endings") :][:3600]
+    assert "__toPersonaEol" in block
+    assert "endings === 'native'" in block
+    assert "endings: 'transparent'" in block
+    assert "new Proxy(window.Blob" in block
+    assert "reflectConstruct(target, args, newTarget)" in block
+    # pristine construct captured before hooks
+    assert "reflectConstruct: Reflect.construct.bind(Reflect)" in src
+
+
 def test_a80_css_system_colors_follow_persona_os():
     """A-80 (detector matrix, live): CSS system colours come from the HOST
     OS — a Linux/macOS persona on a Windows host reported the Windows
