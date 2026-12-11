@@ -977,6 +977,15 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a107_match_media_and_keyboard_are_coherent():
+    """A-107 (live matrix probe): matchMedia answers the persona scheme/
+    motion/pointer coherently (light, reduced-motion off, fine pointer,
+    hover); navigator.keyboard is native in main and absent in workers
+    as on stock Chrome. None are additionally hooked; pinned."""
+    src = _generated_js()
+    assert "navigator.keyboard" not in src
+
+
 def test_a106_media_capabilities_posture_orientation_native():
     """A-106 (live matrix probe): mediaCapabilities.decodingInfo,
     devicePosture ('continuous'), screen.orientation

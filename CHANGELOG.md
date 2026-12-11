@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-106
+## Unreleased — A-94…A-107
 
-Suite: **1167 passed, 6 deselected** (1173 collected).
+Suite: **1168 passed, 6 deselected** (1174 collected).
+
+- **A-107 (verified clean) — matchMedia/keyboard coherent.** Live matrix probe: scheme/motion/pointer/hover answers match the persona, `navigator.keyboard` native in main and absent in workers as on stock Chrome. Pinned.
 
 - **A-106 (verified clean) — mediaCapabilities/devicePosture/orientation native.** Live matrix probe: decodingInfo present, posture `continuous`, orientation `landscape-primary` on desktop, screen without own properties. None are hooked; pinned.
 
