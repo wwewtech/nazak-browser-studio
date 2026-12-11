@@ -977,6 +977,28 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a88_media_device_fallback_ids_are_not_greppable():
+    """A-88: the legacy fallback ids were literal 'dev_0'/'grp_0' constants
+    on every profile lacking stored ids. Fallbacks must be derived from
+    the profile seed (stable per profile, distinct across profiles)."""
+    src = _generated_js()
+    block = src[src.find("Media Devices Shield") :][:2600]
+    assert '"dev_" +' not in block and '"grp_" +' not in block
+    assert "__fbHash" in block
+
+
+def test_a89_gpu_adapter_info_serialises_like_native():
+    """A-89 (live): GPUAdapterInfo.toJSON() threw TypeError on our layer
+    (the helper silently ignored its third argument). The helper must
+    install extraProps verbatim; vendor/architecture derive from the
+    profile GPU preset."""
+    src = _generated_js()
+    helper = src[src.find("const __makeNativeLike") :][:1800]
+    assert "extraProps" in helper
+    gpu_block = src[src.find("const buildGpuInfo") :][:1400]
+    assert "toJSON: function()" in gpu_block
+
+
 def test_a87_bitmap_path_shares_the_single_noise_application():
     """A-87 (live-measured clean): transferToImageBitmap pixels pass
     through the same getImageData noise as every other read path, and

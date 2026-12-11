@@ -356,8 +356,19 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     // A-50: use the corresponding NATIVE getter as the Proxy target.  The old
     // makeNative(function...) left a constructible getter named "get name"
     // with an own prototype even though String(fn) looked native.
-    const __makeNativeLike = function(baseProto, values) {{
+    const __makeNativeLike = function(baseProto, values, extraProps) {{
         const layer = Object.create(baseProto || Object.prototype);
+        // A-89: optional data properties (e.g. a working toJSON) installed
+        // verbatim on the layer — previously silently ignored.
+        if (extraProps && typeof extraProps === 'object') {{
+            Object.keys(extraProps).forEach(function(k) {{
+                try {{
+                    Object.defineProperty(layer, k, {{
+                        value: extraProps[k], writable: true, configurable: true, enumerable: true
+                    }});
+                }} catch(e) {{}}
+            }});
+        }}
         Object.keys(values).forEach(function(k) {{
             try {{
                 const desc = baseProto && Object.getOwnPropertyDescriptor(baseProto, k);
@@ -1205,6 +1216,19 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     architecture: {webgpu_arch_json},
                     device: {webgl_renderer_json},
                     description: {webgl_renderer_json}
+                }}, {{
+                    // A-89 (live): native GPUAdapterInfo.toJSON() serialises
+                    // the info; our layer inherited the prototype method but
+                    // it threw on the synthetic receiver. Provide the
+                    // serialisation explicitly on the layer.
+                    toJSON: function() {{
+                        return {{
+                            vendor: {webgpu_vendor_json},
+                            architecture: {webgpu_arch_json},
+                            device: {webgl_renderer_json},
+                            description: {webgl_renderer_json}
+                        }};
+                    }}
                 }});
             }};
             // Hunt A-14: the override lives on GPU.prototype — a real Chrome
@@ -1274,15 +1298,29 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             const deviceProto = (typeof InputDeviceInfo !== 'undefined' && InputDeviceInfo.prototype)
                 ? InputDeviceInfo.prototype
                 : Object.prototype;
+            // A-88: legacy profiles without stored ids used to fall back to
+            // 'dev_0'/'grp_0' — grep-able farm constants. Derive stable
+            // pseudo-random ids from the profile seed instead (same device,
+            // same id on every enumerateDevices call).
+            const __fbHash = function(s) {{
+                let h = 2166136261 >>> 0;
+                const str = String(s);
+                for (let i = 0; i < str.length; i++) {{
+                    h ^= str.charCodeAt(i);
+                    h = Math.imul(h, 16777619) >>> 0;
+                }}
+                return (h >>> 0).toString(16).padStart(8, '0');
+            }};
+            const __fbSeed = {fp.canvas_noise_seed};
             const buildDevice = function(d, i) {{
                 // Hunt A-26: the values live on a prototype layer, so the
                 // instance itself carries no own properties (like the native
                 // InputDeviceInfo).
                 return __makeNativeLike(deviceProto, {{
-                    deviceId: d.device_id || ("dev_" + i),
+                    deviceId: d.device_id || (__fbHash(__fbSeed + ':dev:' + i) + __fbHash(__fbSeed + ':dev2:' + i)),
                     kind: d.kind,
                     label: d.label,
-                    groupId: d.group_id || ("grp_" + i)
+                    groupId: d.group_id || (__fbHash(__fbSeed + ':grp:' + i) + __fbHash(__fbSeed + ':grp2:' + i))
                 }}, {{
                     toJSON: function() {{ return this; }}
                 }});
