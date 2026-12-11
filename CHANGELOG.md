@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-99
+## Unreleased — A-94…A-100
 
-Suite: **1160 passed, 6 deselected** (1166 collected).
+Suite: **1161 passed, 6 deselected** (1167 collected).
+
+- **A-100 (P1) — grease fullVersion padded identically on both surfaces.** Live probe: the JS surface emitted the grease full version verbatim (`"8"`) while the CDP surface zero-padded (`"8.0.0.0"`) — the two Client-Hints surfaces disagreed on the same profile. The shield generator now pads with the same rule as the CDP builder.
 
 - **A-99 (P2) — `performance.memory` is a scaled stable singleton.** Heap values reported the raw host profile through a fresh object per read. They are now rescaled by a seed-derived factor on one stable native-shaped layer (growth stays live; the `MemoryInfo` constructor global is absent in this Chrome, so the prototype comes from the native object — live-diagnosed).
 
