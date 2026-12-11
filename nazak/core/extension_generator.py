@@ -247,17 +247,27 @@ chrome.webRequest.onAuthRequired.addListener(
     platform_version_json = json.dumps(fp.platform_version)
     ua_full_version = _chrome_full_version(fp.user_agent, fp.app_version)
     ua_full_version_json = json.dumps(ua_full_version)
+
     # Hunt A-35: fullVersionList carries the FULL version per brand (the
     # sync brands carry only the major). The GREASE entry keeps its own
     # version string from the profile brands (a real Chrome pairs each
     # GREASE brand with a specific version; both orderings exist in the
     # wild, the profile's own order is preserved).
+    # A-100 (live probe): the JS surface emitted the grease version
+    # verbatim ("8") while the CDP surface zero-padded it ("8.0.0.0") —
+    # the two surfaces disagreed on the same profile. Pad here exactly
+    # like build_user_agent_metadata does.
+    def _grease_full_version(v: str) -> str:
+        return v if v.count(".") >= 3 else f"{v}.0.0.0"
+
     full_version_list_json = json.dumps(
         [
             {
                 "brand": str(b.get("brand")),
                 "version": (
-                    ua_full_version if str(b.get("brand")) in ("Google Chrome", "Chromium") else str(b.get("version"))
+                    ua_full_version
+                    if str(b.get("brand")) in ("Google Chrome", "Chromium")
+                    else _grease_full_version(str(b.get("version")))
                 ),
             }
             for b in fp.brands

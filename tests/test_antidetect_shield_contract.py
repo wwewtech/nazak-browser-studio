@@ -977,6 +977,17 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a100_grease_full_version_padded_like_cdp():
+    """A-100 (live probe): the JS surface emitted the grease fullVersion
+    verbatim ("8") while the CDP surface zero-padded ("8.0.0.0") — the
+    two Client-Hints surfaces disagreed on the same profile. The shield
+    generator must pad with the same rule as build_user_agent_metadata."""
+    gen = (REPO_ROOT / "nazak" / "core" / "extension_generator.py").read_text(encoding="utf-8")
+    block = gen[gen.find("A-100 (live probe)") :][:1200]
+    assert "_grease_full_version" in block
+    assert '.count(".") >= 3' in block
+
+
 def test_a99_performance_memory_is_scaled_singleton():
     """A-99 (live probe): performance.memory reported the raw host heap
     through a fresh object per read. Values must be seed-rescaled on a
