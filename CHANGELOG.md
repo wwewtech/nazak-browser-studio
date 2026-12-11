@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-96
+## Unreleased — A-94…A-97
 
-Suite: **1157 passed, 6 deselected** (1163 collected).
+Suite: **1158 passed, 6 deselected** (1164 collected).
+
+- **A-97 (verified clean) — voices load asynchronously like native.** Live probe: first `getVoices()` answers `[]`, `voiceschanged` fires asynchronously on the real `speechSynthesis`, later reads return the same profile-pool objects (zero own props, `SpeechSynthesisVoice` in chain). The A-34 emulation is correct; pinned by contract.
 
 - **A-96 (verified clean) — WebRTC stats carry no local addresses.** Live probe: local candidates arrive mDNS-masked (`.local`) and `getStats()` local-candidate `address` fields are empty under the profile's forced `--force-webrtc-ip-handling-policy`, so no host IP leaves through stats either. The policy flag is pinned by contract.
 

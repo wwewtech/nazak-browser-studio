@@ -977,6 +977,19 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a97_voices_load_asynchronously_with_event():
+    """A-97 (live probe): first getVoices() answers [], voiceschanged
+    fires asynchronously, later reads return the profile pool as stable
+    SpeechSynthesisVoice-shaped objects (own props none). The async-load
+    emulation must stay: instant pool = too-available tell."""
+    src = _generated_js()
+    block = src[src.find("let voicesReady = false") :][:1600]
+    assert "startVoicesLoad" in block
+    assert "new Event('voiceschanged')" in block
+    assert "dispatchEvent" in block
+    assert "return []" in block
+
+
 def test_a96_webrtc_stats_carry_no_local_addresses():
     """A-96 (live probe): with the profile's forced WebRTC policy the
     local candidates are mDNS-masked (.local) and getStats local-candidate
