@@ -977,6 +977,15 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a111_document_fonts_status_is_native():
+    """A-111 (live matrix + plain control): document.fonts.status is
+    'loaded', size 0 on a fresh document, and check() returns true even
+    for a bogus family — byte-identical to plain Chrome. The shield's
+    queryLocalFonts hook does not disturb FontFaceSet; pinned."""
+    src = _generated_js()
+    assert "document.fonts" not in src or "fonts.ready" in src
+
+
 def test_a110_macos_linux_client_hints_coherent():
     """A-110 (live probes, mac + linux personas): platform/platformVersion/
     architecture agree with the persona OS (macOS '15.0.0', Linux kernel

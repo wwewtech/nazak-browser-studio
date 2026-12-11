@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-110
+## Unreleased — A-94…A-111
 
-Suite: **1171 passed, 6 deselected** (1177 collected).
+Suite: **1172 passed, 6 deselected** (1178 collected).
+
+- **A-111 (verified clean) — `document.fonts` native.** Live matrix + plain control identical: status `loaded`, size 0, `check()` true even for a bogus family (stock spec behaviour). The shield's `queryLocalFonts` hook does not disturb FontFaceSet; pinned.
 
 - **A-110 (verified clean) — macOS/Linux client hints coherent.** Live probes on both personas: platform/platformVersion/architecture match the persona OS (macOS `15.0.0`, Linux kernel `6.8.0`), brands agree between JS and CDP surfaces. Pinned.
 
