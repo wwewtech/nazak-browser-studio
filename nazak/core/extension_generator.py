@@ -2214,25 +2214,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // is applied to the encoded output. The source pixels are read
             // raw and noised exactly once, so every encoding path (toDataURL,
             // toBlob, OffscreenCanvas.convertToBlob) yields the SAME image.
-            // DOM-only below this line (document.createElement): workers use
-            // the OffscreenCanvas copy path instead.
-            if (__hasDom) {{
-            const noisyCopy = function(source) {{
-                const ctx = source.getContext('2d');
-                if (!ctx || source.width <= 0 || source.height <= 0) return null;
-                const img = rawImageData(ctx, 0, 0, source.width, source.height);
-                mutateCanvasData(img);
-                const copy = document.createElement('canvas');
-                copy.width = source.width;
-                copy.height = source.height;
-                const copyCtx = copy.getContext('2d');
-                if (!copyCtx) return null;
-                copyCtx.putImageData(img, 0, 0);
-                return copy;
-            }};
-            // The OffscreenCanvas path: the same content must produce the same
-            // image as the main canvas, so convertToBlob encodes a noised
-            // COPY as well. (Class 2: a Proxy over the native.)
+            // A-86: convertToBlob needs no DOM — it must be hooked in EVERY
+            // realm (in a Worker the hook sat inside the DOM block below,
+            // so worker PNGs encoded the CLEAN pixels: main 9942 B vs
+            // worker 4406 B for identical content, live-measured).
             if (typeof OffscreenCanvas !== 'undefined' && OffscreenCanvas.prototype
                 && OffscreenCanvas.prototype.convertToBlob) {{
                 __replaceWithProxy(OffscreenCanvas.prototype, 'convertToBlob', {{
@@ -2254,6 +2239,22 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     }}
                 }});
             }}
+            // DOM-only below this line (document.createElement): workers use
+            // the OffscreenCanvas copy path instead.
+            if (__hasDom) {{
+            const noisyCopy = function(source) {{
+                const ctx = source.getContext('2d');
+                if (!ctx || source.width <= 0 || source.height <= 0) return null;
+                const img = rawImageData(ctx, 0, 0, source.width, source.height);
+                mutateCanvasData(img);
+                const copy = document.createElement('canvas');
+                copy.width = source.width;
+                copy.height = source.height;
+                const copyCtx = copy.getContext('2d');
+                if (!copyCtx) return null;
+                copyCtx.putImageData(img, 0, 0);
+                return copy;
+            }};
             __replaceWithProxy(HTMLCanvasElement.prototype, 'toDataURL', {{
                 apply: function(target, thisArg, args) {{
                     try {{

@@ -977,6 +977,20 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a86_convert_to_blob_hooked_in_every_realm():
+    """A-86 (live-measured): OffscreenCanvas.convertToBlob sat inside the
+    DOM-only block, so worker PNGs encoded CLEAN pixels while main PNGs
+    were noised (main 9942 B vs worker 4406 B, identical content). The
+    hook must live in the shared core, before the __hasDom split."""
+    src = _generated_js()
+    hook_at = src.find("OffscreenCanvas.prototype, 'convertToBlob'")
+    dom_at = src.find("if (__hasDom) {", src.find("// 11. Subtle Canvas"))
+    assert hook_at != -1 and dom_at != -1
+    assert hook_at < dom_at, "convertToBlob hook must precede the DOM-only block (A-86)"
+    # exactly one registration (no duplicate in the DOM block)
+    assert src.count("OffscreenCanvas.prototype, 'convertToBlob'") == 1
+
+
 def test_a85_canvas_noise_applies_in_worker_realm():
     """A-85 (live vs plain control): the whole canvas-noise section sat
     under __hasDom, and unguarded CanvasRenderingContext2D/HTMLCanvasElement
