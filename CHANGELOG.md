@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94
+## Unreleased — A-94…A-95
 
-Suite: **1155 passed, 6 deselected** (1161 collected).
+Suite: **1156 passed, 6 deselected** (1162 collected).
+
+- **A-95 (verified) — audio section correctly DOM-gated.** Live globals probe: `AudioContext`/`OfflineAudioContext`/`AudioBuffer`/`AnalyserNode` are absent in Worker realms on stock Chrome, so section 12 rightly stays DOM-gated. This closes the systematic worker-parity audit (A-85…A-95): every section is now either realm-correct by construction or correctly gated, with the boundary pinned by contract tests in both directions.
 
 - **A-94 (P1) — `measureText` jitter applies on OffscreenCanvas too.** The hook lived only on `CanvasRenderingContext2D` behind the DOM gate, so a Worker's OffscreenCanvas returned the clean native width while main returned the jittered one (live-parity matrix: 76.484375 vs 76.4843686). One shared hook now covers both 2D prototypes in every realm; ClientRects stays DOM-only.
 

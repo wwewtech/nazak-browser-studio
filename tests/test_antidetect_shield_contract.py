@@ -977,6 +977,18 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a95_audio_section_correctly_dom_gated():
+    """A-95 (worker matrix + live globals probe): Web Audio globals
+    (AudioContext/OfflineAudioContext/AudioBuffer/AnalyserNode) are
+    ABSENT in Worker realms on stock Chrome — section 12 rightly stays
+    DOM-gated, closing the systematic worker-parity audit."""
+    src = _generated_js()
+    start = src.find("// 12. AudioContext Fingerprint Noise")
+    assert start != -1
+    header = src[start:][:700]
+    assert "if (__hasDom)" in header.split("try {")[0]
+
+
 def test_a94_measure_text_hooked_on_both_2d_prototypes():
     """A-94 (live-parity matrix): the measureText hook lived only on
     CanvasRenderingContext2D behind the DOM gate — worker OffscreenCanvas
