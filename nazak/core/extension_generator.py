@@ -1016,7 +1016,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     }} catch(e) {{}}
 
     // 7. WebGL & GPU Hardware Spoofing (Shields actual host graphics card)
-        if (__hasDom) {{
+    // A-91 (worker matrix, live): WebGL contexts exist in Workers via
+    // OffscreenCanvas, but this section was DOM-gated — worker UNMASKED_*
+    // reported the HOST gpu while main reported the profile's. Runs in
+    // every realm now (constructors are typeof-guarded below).
     try {{
         // Hunt A-24: the contexts that requested the WEBGL_debug_renderer_info
         // extension — the UNMASKED_* parameters answer null until then.
@@ -1103,8 +1106,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
         }};
 
-        if (window.WebGLRenderingContext) hookWebGL(WebGLRenderingContext.prototype);
-        if (window.WebGL2RenderingContext) hookWebGL(WebGL2RenderingContext.prototype);
+        if (typeof WebGLRenderingContext !== 'undefined') hookWebGL(WebGLRenderingContext.prototype);
+        if (typeof WebGL2RenderingContext !== 'undefined') hookWebGL(WebGL2RenderingContext.prototype);
         // WEBGL_debug_info extension exposes UNMASKED_VENDOR/RENDERER through
         // getParameter on the *extension* object — the old hook never covered
         // it, leaking the host GPU. Wrap the extension getter itself.
@@ -1188,11 +1191,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }}
         }};
         try {{
-            hookDebugExtension(WebGLRenderingContext.prototype, __glExt1);
-            if (window.WebGL2RenderingContext) hookDebugExtension(WebGL2RenderingContext.prototype, __glExt2);
+            if (typeof WebGLRenderingContext !== 'undefined') hookDebugExtension(WebGLRenderingContext.prototype, __glExt1);
+            if (typeof WebGL2RenderingContext !== 'undefined') hookDebugExtension(WebGL2RenderingContext.prototype, __glExt2);
         }} catch(e) {{}}
     }} catch(e) {{}}
-        }}
 
     // 8. WebGPU Hardware Emulation (Aligns with WebGL GPU Vendor & Model)
     // A-90 (live-measured): navigator.gpu exists in Workers too (secure
@@ -1534,7 +1536,9 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     }} catch(e) {{}}
 
     // 10. Battery API Shield
-        if (__hasDom) {{
+    // A-91 (worker matrix, live): getBattery exists in Workers, but this
+    // section was DOM-gated — worker calls threw while main resolved the
+    // spoofed BatteryManager. Runs in every realm now.
     try {{
         // Hunt A-14: the old code ASSIGNED navigator.getBattery, which creates
         // an OWN property on the navigator INSTANCE. A real Chrome keeps
@@ -1585,7 +1589,6 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
         }}
     }} catch(e) {{}}
-        }}
 
     // 11. Geolocation API Shield
         if (__hasDom) {{
@@ -2932,7 +2935,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     // shield grants what it spoofs (geolocation/microphone/camera) and
     // reports notifications as 'default' with Notification.permission
     // mirroring it; everything else passes through to the native query.
-        if (__hasDom) {{
+    // A-91: navigator.permissions exists in Workers — the DOM gate made
+    // worker query() report host 'prompt' while main said 'granted'.
     try {{
         const __permGeoConf = {geo_json};
         const __permStateFor = function(name) {{
@@ -2941,7 +2945,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             if (name === 'notifications') return 'default';
             return null;
         }};
-        if (window.Notification && typeof Notification.permission === 'string') {{
+        if (typeof Notification !== 'undefined' && typeof Notification.permission === 'string') {{
             try {{ Object.defineProperty(Notification, 'permission', {{value: 'default', configurable: true}}); }} catch(e) {{}}
         }}
         if (navigator.permissions && typeof navigator.permissions.query === 'function'
@@ -2972,7 +2976,6 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
         }}
     }} catch(e) {{}}
-        }}
 
     // 20. CSS system-color coherence (A-80)
     // System colours (ActiveText and friends) come from the HOST OS —

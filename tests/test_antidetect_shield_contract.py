@@ -977,6 +977,21 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a91_worker_realm_sections_are_not_dom_gated():
+    """A-91 (worker-parity matrix, live): Battery, WebGL and Permissions
+    sections were DOM-gated, so Worker reads leaked host values
+    (permissions 'prompt' vs main 'granted', host WebGL vendor). The
+    sections whose APIs exist in Workers must run in every realm.
+    (Battery on this host: native getBattery is absent entirely — plain
+    Chrome throws in main too, verified as control.)"""
+    src = _generated_js()
+    for marker in ("// 10. Battery API Shield", "// 7. WebGL & GPU Hardware Spoofing", "// 19. Permissions"):
+        start = src.find(marker)
+        assert start != -1, marker
+        header = src[start:][:700]
+        assert "if (__hasDom)" not in header.split("try {")[0], f"{marker} is DOM-gated again (A-91)"
+
+
 def test_a90_webgpu_section_runs_in_worker_realm():
     """A-90 (live-measured): the WebGPU section was DOM-gated, so a
     Worker's adapter.info reported the HOST architecture and a throwing
