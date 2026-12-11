@@ -2,6 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
+## Unreleased — A-94
+
+Suite: **1155 passed, 6 deselected** (1161 collected).
+
+- **A-94 (P1) — `measureText` jitter applies on OffscreenCanvas too.** The hook lived only on `CanvasRenderingContext2D` behind the DOM gate, so a Worker's OffscreenCanvas returned the clean native width while main returned the jittered one (live-parity matrix: 76.484375 vs 76.4843686). One shared hook now covers both 2D prototypes in every realm; ClientRects stays DOM-only.
+
 ## v1.15.6 — Anti-Detect Hardening Implementation A-55…A-93 (2026-12-11)
 
 Suite: **1154 passed, 6 deselected** (1160 collected). This release lands the fixes the v1.15.5 audit scoped, plus the findings from three further live audit rounds (external-detector runs on three personas, a worker-realm parity matrix, and a fresh GitHub sweep). Each item below is implemented with regression tests and, where a browser surface is involved, a real-Chrome raw-CDP probe (no Playwright in the measuring harness). The public rebrowser bot-detector runs fully green (no red/yellow findings) on Windows, macOS and Linux personas.
