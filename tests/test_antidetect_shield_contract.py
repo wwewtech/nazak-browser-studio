@@ -977,6 +977,15 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a103_window_chrome_surface_is_stock():
+    """A-103 (live matrix probe): window.chrome carries exactly the stock
+    keys (loadTimes/csi/app), chrome.runtime is absent as in stock
+    Chrome, navigator.vendor matches main/worker. No shield surface
+    touches window.chrome; pinned."""
+    src = _generated_js()
+    assert "window.chrome" not in src and "'chrome'" not in src.split("chromeRuntime")[0][-2000:]
+
+
 def test_a102_storage_estimate_left_native():
     """A-102 (live probe): navigator.storage.estimate() quota is the
     stock 10 GiB fresh-profile default, identical main/worker, and

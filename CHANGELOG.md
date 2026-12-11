@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-102
+## Unreleased — A-94…A-103
 
-Suite: **1163 passed, 6 deselected** (1169 collected).
+Suite: **1164 passed, 6 deselected** (1170 collected).
+
+- **A-103 (verified clean) — `window.chrome` surface is stock.** Live matrix probe: keys are exactly `loadTimes`/`csi`/`app`, `chrome.runtime` absent as in stock Chrome, `navigator.vendor` coherent main/worker. The shield never touches `window.chrome`; pinned.
 
 - **A-102 (verified, intentionally native) — storage estimate.** Live probe: quota is Chrome's stock 10 GiB fresh-profile default with usage tracking the real origin storage, identical in main and Worker. A fabricated quota would diverge from observable storage behaviour, so the native surface is kept and pinned.
 
