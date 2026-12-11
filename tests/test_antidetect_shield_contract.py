@@ -977,6 +977,17 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a93_worker_runtime_burst_keeps_zero_settle():
+    """A-93 (live probe + CamouBrowser/camouwolf#58 class): a Worker's
+    console.debug must not trigger CDP-side serialisation while our
+    bounded Runtime burst runs there. Measured: prepareStackTrace count
+    0, name getter read exactly once — the clean-Chrome signature. The
+    worker path must keep settle_sec=0.0 (no dwell window)."""
+    src = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
+    worker_block = src[src.find("async def _apply_worker_session") :][:1600]
+    assert "_collect_runtime_contexts(session_id, settle_sec=0.0)" in worker_block
+
+
 def test_a92_dom_only_sections_stay_dom_gated():
     """A-92 (worker matrix + plain control): queryLocalFonts and
     speechSynthesis do not exist in Worker realms at all (stock Chrome
