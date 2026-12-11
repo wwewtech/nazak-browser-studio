@@ -2091,8 +2091,13 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         }}
 
     // 11. Subtle Canvas 2D Noise & OffscreenCanvas Noise (Noise Seed: {fp.canvas_noise_seed})
+    // A-85 (live-measured vs plain-Chrome control): the WHOLE section used to
+    // sit under __hasDom, so in a Worker the OffscreenCanvas read came back
+    // CLEAN while the main-world read was noised — main != worker for
+    // identical content (plain Chrome: equal). The shared core (seed,
+    // mutate, getImageData hooks, raw reads, convertToBlob) now runs in
+    // EVERY realm; only the HTMLCanvasElement copy paths stay DOM-only.
     if ({str(fp.canvas_noise).lower()}) {{
-        if (__hasDom) {{
         try {{
             const seed = {fp.canvas_noise_seed};
             // Hunt A-04: the noise field used to be re-seeded from a CALL
@@ -2137,7 +2142,13 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 return imageData;
             }};
 
-            const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+            // A-85 (live): in a Worker there is NO CanvasRenderingContext2D
+            // (only the Offscreen variant) and no window — the unguarded
+            // references threw ReferenceError and killed the whole section,
+            // leaving worker canvas reads clean while main was noised.
+            const hasCanvas2D = typeof CanvasRenderingContext2D !== 'undefined';
+            const hasOffscreen2D = typeof OffscreenCanvasRenderingContext2D !== 'undefined';
+            const origGetImageData = hasCanvas2D ? CanvasRenderingContext2D.prototype.getImageData : null;
             // Hunt A-22: the noise is applied EXACTLY ONCE, at the point
             // where the pixels are read. The old code applied it in
             // getImageData AND again in the toDataURL/toBlob copy, so the
@@ -2145,20 +2156,22 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // carried it once — two different images for the SAME content
             // (measured: 6908 differing bytes; a plain Chrome reports 0).
             // The copy now encodes the ALREADY-NOISED pixels.
-            const origOffscreenGetImageData = (window.OffscreenCanvasRenderingContext2D)
+            const origOffscreenGetImageData = hasOffscreen2D
                 ? OffscreenCanvasRenderingContext2D.prototype.getImageData
                 : null;
             // Class 2 fix: all canvas hooks are Proxies over the NATIVE
             // methods (the function shape stays native — 'prototype' in fn,
             // ownKeys, class-extends and the interface TypeErrors).
-            __replaceWithProxy(CanvasRenderingContext2D.prototype, 'getImageData', {{
-                apply: function(target, thisArg, args) {{
-                    const imageData = __nativeCache.reflectApply(target, thisArg, args);
-                    return mutateCanvasData(imageData);
-                }}
-            }});
+            if (hasCanvas2D) {{
+                __replaceWithProxy(CanvasRenderingContext2D.prototype, 'getImageData', {{
+                    apply: function(target, thisArg, args) {{
+                        const imageData = __nativeCache.reflectApply(target, thisArg, args);
+                        return mutateCanvasData(imageData);
+                    }}
+                }});
+            }}
 
-            if (window.OffscreenCanvasRenderingContext2D) {{
+            if (hasOffscreen2D) {{
                 __replaceWithProxy(OffscreenCanvasRenderingContext2D.prototype, 'getImageData', {{
                     apply: function(target, thisArg, args) {{
                         const img = __nativeCache.reflectApply(target, thisArg, args);
@@ -2167,7 +2180,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }});
             }}
 
-            const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+            // A-85: HTMLCanvasElement does not exist in a Worker — guard the
+            // capture (the DOM-only hooks below check before use).
+            const origToDataURL = (typeof HTMLCanvasElement !== 'undefined')
+                ? HTMLCanvasElement.prototype.toDataURL : null;
             // Hunt A-04: the noise must be applied to a COPY of the canvas.
             // The old code read the pixels, mutated them and wrote them back
             // into the LIVE canvas (putImageData) — so the second
@@ -2187,7 +2203,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // produced the same image in both). All paths now share ONE
             // noise application on the raw pixels.
             const rawImageData = function(ctx, sx, sy, sw, sh) {{
-                if (window.OffscreenCanvasRenderingContext2D
+                if (typeof OffscreenCanvasRenderingContext2D !== 'undefined'
                     && ctx instanceof OffscreenCanvasRenderingContext2D
                     && origOffscreenGetImageData) {{
                     return origOffscreenGetImageData.call(ctx, sx, sy, sw, sh);
@@ -2198,6 +2214,9 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // is applied to the encoded output. The source pixels are read
             // raw and noised exactly once, so every encoding path (toDataURL,
             // toBlob, OffscreenCanvas.convertToBlob) yields the SAME image.
+            // DOM-only below this line (document.createElement): workers use
+            // the OffscreenCanvas copy path instead.
+            if (__hasDom) {{
             const noisyCopy = function(source) {{
                 const ctx = source.getContext('2d');
                 if (!ctx || source.width <= 0 || source.height <= 0) return null;
@@ -2214,8 +2233,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // The OffscreenCanvas path: the same content must produce the same
             // image as the main canvas, so convertToBlob encodes a noised
             // COPY as well. (Class 2: a Proxy over the native.)
-            if (window.OffscreenCanvas && window.OffscreenCanvas.prototype
-                && window.OffscreenCanvas.prototype.convertToBlob) {{
+            if (typeof OffscreenCanvas !== 'undefined' && OffscreenCanvas.prototype
+                && OffscreenCanvas.prototype.convertToBlob) {{
                 __replaceWithProxy(OffscreenCanvas.prototype, 'convertToBlob', {{
                     apply: function(target, thisArg, args) {{
                         try {{
@@ -2260,8 +2279,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     }}
                 }});
             }}
+            }}  // end DOM-only canvas copies (A-85)
         }} catch(e) {{}}
-        }}
     }}
 
     // 12. AudioContext Fingerprint Noise & OfflineAudioContext

@@ -138,7 +138,9 @@ def test_a04_to_data_url_does_not_mutate_the_live_canvas():
     (putImageData), so the second call hashed already-noised pixels and
     produced a third value. The noise must be applied to a COPY."""
     src = _generated_js()
-    anchor = src.find("HTMLCanvasElement.prototype.toDataURL")
+    # A-85 moved the raw capture behind a typeof guard earlier in the file;
+    # anchor on the actual Proxy registration of the toDataURL hook.
+    anchor = src.find("HTMLCanvasElement.prototype, 'toDataURL'")
     block = src[anchor : anchor + 2200]
     # strip the comments: the word putImageData may appear in the explanation
     code_lines = []
@@ -973,6 +975,23 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "VisualViewport.prototype" in vv, "the visualViewport layer must be native-shaped (A-70)"
     assert "vvScaleFix" in vv
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
+
+
+def test_a85_canvas_noise_applies_in_worker_realm():
+    """A-85 (live vs plain control): the whole canvas-noise section sat
+    under __hasDom, and unguarded CanvasRenderingContext2D/HTMLCanvasElement
+    references threw in a Worker — worker canvas reads came back CLEAN
+    while main was noised (plain Chrome: identical). The shared core must
+    run in every realm with typeof guards; only HTMLCanvasElement copy
+    paths stay DOM-only."""
+    src = _generated_js()
+    block = src[src.find("// 11. Subtle Canvas 2D Noise") :][:9000]
+    assert "typeof CanvasRenderingContext2D !== 'undefined'" in block
+    assert "typeof OffscreenCanvasRenderingContext2D !== 'undefined'" in block
+    assert "typeof HTMLCanvasElement !== 'undefined'" in block
+    # the section header must no longer be gated as a whole
+    header = src[src.find("// 11. Subtle Canvas 2D Noise") :][:1200]
+    assert "if (__hasDom)" not in header.split("try {")[0]
 
 
 def test_a83_measure_text_has_no_own_width():
