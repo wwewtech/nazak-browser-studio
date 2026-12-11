@@ -2632,12 +2632,27 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     const metrics = __nativeCache.reflectApply(target, thisArg, args);
                     if (metrics && typeof metrics.width === 'number' && metrics.width > 0) {{
                         try {{
+                            // A-83: a native TextMetrics carries NO own
+                            // properties (all values are prototype getters);
+                            // defineProperty on the instance added an own
+                            // 'width'. Return a native-shaped layer instead:
+                            // width adjusted, every other field read live
+                            // from the genuine metrics object.
                             const fontJitter = textJitter(args[0]);
-                            Object.defineProperty(metrics, 'width', {{
-                                value: metrics.width + fontJitter,
-                                configurable: true,
-                                enumerable: true
+                            const adjustedWidth = metrics.width + fontJitter;
+                            const layer = Object.create(Object.getPrototypeOf(metrics));
+                            const fields = ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight',
+                                'fontBoundingBoxAscent', 'fontBoundingBoxDescent',
+                                'actualBoundingBoxAscent', 'actualBoundingBoxDescent'];
+                            fields.forEach(function(f) {{
+                                try {{
+                                    Object.defineProperty(layer, f, {{
+                                        get: function() {{ return f === 'width' ? adjustedWidth : metrics[f]; }},
+                                        configurable: true, enumerable: true
+                                    }});
+                                }} catch(err) {{}}
                             }});
+                            return Object.create(layer);
                         }} catch(err) {{}}
                     }}
                     return metrics;

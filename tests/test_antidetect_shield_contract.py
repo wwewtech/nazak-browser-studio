@@ -975,6 +975,17 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a83_measure_text_has_no_own_width():
+    """A-83: the measureText hook used defineProperty on the instance —
+    a native TextMetrics has NO own properties (all values are prototype
+    getters). The adjusted width must live on an intermediate layer."""
+    src = _generated_js()
+    block = src[src.find("'measureText'") :][:2600]
+    assert "Object.create(layer)" in block
+    assert "Object.defineProperty(metrics, 'width'" not in src, "own width on TextMetrics is back (A-83)"
+    assert "adjustedWidth" in block
+
+
 def test_a81_blob_native_endings_follow_persona_os():
     """A-81 (Camoufox/DataDome class, live-measured): Blob endings:'native'
     normalises to the HOST platform (LF->CRLF on Windows). A non-Windows
