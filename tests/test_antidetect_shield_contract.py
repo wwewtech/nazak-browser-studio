@@ -977,6 +977,16 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a106_media_capabilities_posture_orientation_native():
+    """A-106 (live matrix probe): mediaCapabilities.decodingInfo,
+    devicePosture ('continuous'), screen.orientation
+    ('landscape-primary' on desktop) are native and coherent; screen
+    carries no own properties. None are hooked; pinned."""
+    src = _generated_js()
+    for tell in ("mediaCapabilities", "devicePosture", "screen.orientation"):
+        assert tell not in src, f"shield hooks a native surface: {tell} (A-106)"
+
+
 def test_a105_gamepads_surface_is_native():
     """A-105 (live matrix + plain controls): main returns the stock
     8-slot array (all null without hardware); getGamepads is absent in

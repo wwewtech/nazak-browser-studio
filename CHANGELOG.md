@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-105
+## Unreleased — A-94…A-106
 
-Suite: **1166 passed, 6 deselected** (1172 collected).
+Suite: **1167 passed, 6 deselected** (1173 collected).
+
+- **A-106 (verified clean) — mediaCapabilities/devicePosture/orientation native.** Live matrix probe: decodingInfo present, posture `continuous`, orientation `landscape-primary` on desktop, screen without own properties. None are hooked; pinned.
 
 - **A-105 (verified clean) — Gamepad surface native.** Main returns the stock 8-slot array (all null without hardware); `getGamepads` is absent in Worker realms in both plain and shielded Chrome. The shield never hooks Gamepad; pinned.
 
