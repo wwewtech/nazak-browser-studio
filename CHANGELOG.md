@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-101
+## Unreleased — A-94…A-102
 
-Suite: **1162 passed, 6 deselected** (1168 collected).
+Suite: **1163 passed, 6 deselected** (1169 collected).
+
+- **A-102 (verified, intentionally native) — storage estimate.** Live probe: quota is Chrome's stock 10 GiB fresh-profile default with usage tracking the real origin storage, identical in main and Worker. A fabricated quota would diverge from observable storage behaviour, so the native surface is kept and pinned.
 
 - **A-101 (verified clean) — clipboard surface is native in both realms.** Worker-parity matrix + plain control: `navigator.clipboard` is absent in Worker realms on stock Chrome (`none` in both plain and shielded) and fully native (`Clipboard` prototype, no own props) in main. The shield rightly never touches it; pinned by contract.
 

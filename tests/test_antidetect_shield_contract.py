@@ -977,6 +977,16 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a102_storage_estimate_left_native():
+    """A-102 (live probe): navigator.storage.estimate() quota is the
+    stock 10 GiB fresh-profile default, identical main/worker, and
+    usage tracks the real origin storage. A fabricated quota would
+    diverge from observable storage behaviour — the native surface is
+    the coherent choice. Pinned: no storage hook in the shield."""
+    src = _generated_js()
+    assert "storage.estimate" not in src and "StorageManager" not in src
+
+
 def test_a101_clipboard_untouched_native_surface():
     """A-101 (worker matrix + plain control): navigator.clipboard exists
     only in window realms on stock Chrome (worker: 'none' in both plain
