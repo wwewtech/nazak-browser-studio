@@ -1195,9 +1195,12 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         }}
 
     // 8. WebGPU Hardware Emulation (Aligns with WebGL GPU Vendor & Model)
-        if (__hasDom) {{
+    // A-90 (live-measured): navigator.gpu exists in Workers too (secure
+    // contexts), but this section was DOM-gated — worker adapter.info
+    // reported the HOST architecture ('xe-lpg') and a throwing toJSON
+    // while main reported the profile's. Runs in every realm now.
     try {{
-        if (navigator.gpu && navigator.gpu.requestAdapter) {{
+        if (typeof navigator !== 'undefined' && navigator.gpu && navigator.gpu.requestAdapter) {{
             // Hunt A-26: the info object was a PLAIN object — a real
             // GPUAdapterInfo has its own prototype and NO own properties
             // (measured: the real Chrome's info has an empty own-property
@@ -1274,7 +1277,6 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
         }}
     }} catch(e) {{}}
-        }}
 
     // 9. Media Devices Shield (Mocks Webcams, Microphones, Audio Outputs)
         if (__hasDom) {{

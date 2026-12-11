@@ -977,6 +977,17 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a90_webgpu_section_runs_in_worker_realm():
+    """A-90 (live-measured): the WebGPU section was DOM-gated, so a
+    Worker's adapter.info reported the HOST architecture and a throwing
+    toJSON while main reported the profile's. The section must not sit
+    under __hasDom (navigator.gpu exists in worker secure contexts)."""
+    src = _generated_js()
+    header = src[src.find("// 8. WebGPU Hardware Emulation") :][:900]
+    assert "if (__hasDom)" not in header.split("try {")[0]
+    assert "typeof navigator !== 'undefined' && navigator.gpu" in header
+
+
 def test_a88_media_device_fallback_ids_are_not_greppable():
     """A-88: the legacy fallback ids were literal 'dev_0'/'grp_0' constants
     on every profile lacking stored ids. Fallbacks must be derived from
