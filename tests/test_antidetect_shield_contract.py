@@ -977,6 +977,20 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a99_performance_memory_is_scaled_singleton():
+    """A-99 (live probe): performance.memory reported the raw host heap
+    through a fresh object per read. Values must be seed-rescaled on a
+    stable singleton layer with no own properties (the MemoryInfo
+    constructor global is absent in this Chrome — prototype comes from
+    the native object)."""
+    src = _generated_js()
+    block = src[src.find("// 19c. performance.memory coherence") :][:2400]
+    assert "__memSingleton" in block
+    assert "__scaleMem" in block
+    assert "__memNative" in block
+    assert "'__src'" not in block, "service field leaked into own props (A-99)"
+
+
 def test_a98_connection_values_are_seed_derived():
     """A-98 (live probe): navigator.connection reported the HOST link —
     identical quantised rtt/downlink on every farm profile. Values must

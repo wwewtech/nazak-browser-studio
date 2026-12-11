@@ -3040,6 +3040,59 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     }} catch(e) {{}}
         }}
 
+    // 19c. performance.memory coherence (A-99)
+    // The native MemoryInfo is a per-performance singleton with live
+    // heap values; leaving it alone reports the host heap growth profile
+    // identically on every farm profile. Values are rescaled by a
+    // seed-derived factor (growth stays live) on a stable singleton
+    // layer over the native prototype.
+        if (__hasDom) {{
+    try {{
+        const __nativeMemDesc = Object.getOwnPropertyDescriptor(Performance.prototype, 'memory');
+        // A-99: the MemoryInfo constructor global does not exist in this
+        // Chrome (measured 'undefined') although performance.memory does —
+        // the layer prototype comes from the native object itself.
+        if (__nativeMemDesc && __nativeMemDesc.get) {{
+            const __memSeed = ({fp.canvas_noise_seed} >>> 0) || 1;
+            const __memFactor = 0.55 + ((__memSeed >>> 4) % 90) / 100;
+            const __memOffset = ((__memSeed >>> 11) % 40) * 262144;
+            const __scaleMem = function(v) {{
+                return Math.max(0, Math.round(v * __memFactor) + __memOffset);
+            }};
+            let __memSingleton = null;
+            let __memNative = null;
+            const __memGetter = new Proxy(__nativeMemDesc.get, __stripProxyFromErrors({{
+                apply: function(target, thisArg, args) {{
+                    const native = __nativeCache.reflectApply(target, thisArg, args);
+                    if (!native) return native;
+                    __memNative = native;
+                    if (__memSingleton) return __memSingleton;
+                    const proto = Object.getPrototypeOf(native);
+                    const layer = Object.create(proto);
+                    ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit'].forEach(function(k) {{
+                        try {{
+                            Object.defineProperty(layer, k, {{
+                                get: function() {{
+                                    return __scaleMem((__memNative && __memNative[k]) || 0);
+                                }},
+                                configurable: true, enumerable: true
+                            }});
+                        }} catch(e) {{}}
+                    }});
+                    __memSingleton = Object.create(layer);
+                    return __memSingleton;
+                }}
+            }}));
+            __proxyTargets.set(__memGetter, __nativeMemDesc.get);
+            __redirectToString(__memGetter, __nativeMemDesc.get);
+            Object.defineProperty(Performance.prototype, 'memory', {{
+                get: __memGetter, configurable: true,
+                enumerable: __nativeMemDesc.enumerable
+            }});
+        }}
+    }} catch(e) {{}}
+        }}
+
     // 20. CSS system-color coherence (A-80)
     // System colours (ActiveText and friends) come from the HOST OS —
     // a claimed-Windows persona on a Linux Chrome reports the Linux
