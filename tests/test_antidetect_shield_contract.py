@@ -977,6 +977,15 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a105_gamepads_surface_is_native():
+    """A-105 (live matrix + plain controls): main returns the stock
+    8-slot array (all null without hardware); getGamepads is absent in
+    Worker realms in both plain and shielded Chrome ('undefined'). The
+    shield never hooks Gamepad; pinned."""
+    src = _generated_js()
+    assert "getGamepads" not in src and "Gamepad" not in src
+
+
 def test_a104_visibility_locks_credentials_are_native():
     """A-104 (live matrix probe): visibilityState/hasFocus report the real
     document state, navigator.locks matches main/worker, credentials/ink/

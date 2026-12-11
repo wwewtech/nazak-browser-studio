@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-104
+## Unreleased — A-94…A-105
 
-Suite: **1165 passed, 6 deselected** (1171 collected).
+Suite: **1166 passed, 6 deselected** (1172 collected).
+
+- **A-105 (verified clean) — Gamepad surface native.** Main returns the stock 8-slot array (all null without hardware); `getGamepads` is absent in Worker realms in both plain and shielded Chrome. The shield never hooks Gamepad; pinned.
 
 - **A-104 (verified clean) — visibility/locks/credentials native.** Live matrix probe: `visibilityState`/`hasFocus` report real document state, `navigator.locks` matches main/worker, credentials/ink/pdfViewerEnabled are main-realm native. None are hooked; pinned.
 
