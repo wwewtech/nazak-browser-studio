@@ -977,6 +977,19 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a94_measure_text_hooked_on_both_2d_prototypes():
+    """A-94 (live-parity matrix): the measureText hook lived only on
+    CanvasRenderingContext2D behind the DOM gate — worker OffscreenCanvas
+    returned the CLEAN width (76.484375) while main returned the jittered
+    one (76.4843686). One shared hook must cover both prototypes in every
+    realm; ClientRects stays DOM-only."""
+    src = _generated_js()
+    assert "__measureTextHook" in src
+    assert "__replaceWithProxy(CanvasRenderingContext2D.prototype, 'measureText', __measureTextHook)" in src
+    assert "__replaceWithProxy(OffscreenCanvasRenderingContext2D.prototype, 'measureText', __measureTextHook)" in src
+    assert src.count("measureText', __measureTextHook") == 2
+
+
 def test_a93_worker_runtime_burst_keeps_zero_settle():
     """A-93 (live probe + CamouBrowser/camouwolf#58 class): a Worker's
     console.debug must not trigger CDP-side serialisation while our
@@ -1101,7 +1114,7 @@ def test_a83_measure_text_has_no_own_width():
     a native TextMetrics has NO own properties (all values are prototype
     getters). The adjusted width must live on an intermediate layer."""
     src = _generated_js()
-    block = src[src.find("'measureText'") :][:2600]
+    block = src[src.find("__measureTextHook") :][:2600]
     assert "Object.create(layer)" in block
     assert "Object.defineProperty(metrics, 'width'" not in src, "own width on TextMetrics is back (A-83)"
     assert "adjustedWidth" in block

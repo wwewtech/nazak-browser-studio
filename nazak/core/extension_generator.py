@@ -2628,8 +2628,12 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     }} catch(e) {{}}
 
     // 16. ClientRects & Font Measurement Jitter (Sub-pixel noise)
+    // A-94 (live-measured): textJitter/measureText were DOM-gated and hooked
+    // only CanvasRenderingContext2D — worker OffscreenCanvas measured the
+    // CLEAN width while main returned the jittered one. The text metric
+    // core now runs in every realm on BOTH 2D prototypes; only the
+    // ClientRects hooks (Element/DOMRect) stay DOM-only.
     if ({str(fp.client_rects_noise).lower()}) {{
-        if (__hasDom) {{
         try {{
             // Hunt A-07: the jitter used to be re-derived from a CALL
             // COUNTER, so measuring the SAME string twice returned two
@@ -2655,6 +2659,41 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 s = (s * 1664525 + 1013904223) >>> 0;
                 return (((s >>> 8) % 1000) / 1000 - 0.5) * 0.0002;
             }};
+            // measureText hook — shared by classic and offscreen 2D contexts
+            // in every realm (A-94). Native TextMetrics has NO own
+            // properties (A-83): width adjusted on an intermediate layer.
+            const __measureTextHook = {{
+                apply: function(target, thisArg, args) {{
+                    const metrics = __nativeCache.reflectApply(target, thisArg, args);
+                    if (metrics && typeof metrics.width === 'number' && metrics.width > 0) {{
+                        try {{
+                            const adjustedWidth = metrics.width + textJitter(args[0]);
+                            const layer = Object.create(Object.getPrototypeOf(metrics));
+                            const fields = ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight',
+                                'fontBoundingBoxAscent', 'fontBoundingBoxDescent',
+                                'actualBoundingBoxAscent', 'actualBoundingBoxDescent'];
+                            fields.forEach(function(f) {{
+                                try {{
+                                    Object.defineProperty(layer, f, {{
+                                        get: function() {{ return f === 'width' ? adjustedWidth : metrics[f]; }},
+                                        configurable: true, enumerable: true
+                                    }});
+                                }} catch(err) {{}}
+                            }});
+                            return Object.create(layer);
+                        }} catch(err) {{}}
+                    }}
+                    return metrics;
+                }}
+            }};
+            if (typeof CanvasRenderingContext2D !== 'undefined') {{
+                __replaceWithProxy(CanvasRenderingContext2D.prototype, 'measureText', __measureTextHook);
+            }}
+            if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') {{
+                __replaceWithProxy(OffscreenCanvasRenderingContext2D.prototype, 'measureText', __measureTextHook);
+            }}
+            // DOM-only below: ClientRects jitter needs Element/DOMRect.
+            if (__hasDom) {{
             // A per-element offset keeps the rect jitter stable for the same
             // element (a real renderer only changes it when the layout
             // changes) while different elements differ.
@@ -2690,39 +2729,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }}
             }});
 
-            __replaceWithProxy(CanvasRenderingContext2D.prototype, 'measureText', {{
-                apply: function(target, thisArg, args) {{
-                    const metrics = __nativeCache.reflectApply(target, thisArg, args);
-                    if (metrics && typeof metrics.width === 'number' && metrics.width > 0) {{
-                        try {{
-                            // A-83: a native TextMetrics carries NO own
-                            // properties (all values are prototype getters);
-                            // defineProperty on the instance added an own
-                            // 'width'. Return a native-shaped layer instead:
-                            // width adjusted, every other field read live
-                            // from the genuine metrics object.
-                            const fontJitter = textJitter(args[0]);
-                            const adjustedWidth = metrics.width + fontJitter;
-                            const layer = Object.create(Object.getPrototypeOf(metrics));
-                            const fields = ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight',
-                                'fontBoundingBoxAscent', 'fontBoundingBoxDescent',
-                                'actualBoundingBoxAscent', 'actualBoundingBoxDescent'];
-                            fields.forEach(function(f) {{
-                                try {{
-                                    Object.defineProperty(layer, f, {{
-                                        get: function() {{ return f === 'width' ? adjustedWidth : metrics[f]; }},
-                                        configurable: true, enumerable: true
-                                    }});
-                                }} catch(err) {{}}
-                            }});
-                            return Object.create(layer);
-                        }} catch(err) {{}}
-                    }}
-                    return metrics;
-                }}
-            }});
+            }}  // end DOM-only ClientRects (A-94)
         }} catch(e) {{}}
-        }}
     }}
 
     // 17. Port Scan & Localhost Protection

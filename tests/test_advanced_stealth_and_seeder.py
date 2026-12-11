@@ -215,8 +215,13 @@ class TestAdvancedStealthEnhancements:
         stealth_js = (Path(generate_profile_extension(prof, tmp_path)) / "stealth.js").read_text(encoding="utf-8")
 
         # Stealth core (round 12): the hook is a Proxy over the native.
-        assert "__replaceWithProxy(CanvasRenderingContext2D.prototype, 'measureText'" in stealth_js
-        assert "fontJitter" in stealth_js
+        # A-94: one shared hook object covers both 2D prototypes.
+        assert "__replaceWithProxy(CanvasRenderingContext2D.prototype, 'measureText', __measureTextHook)" in stealth_js
+        assert (
+            "__replaceWithProxy(OffscreenCanvasRenderingContext2D.prototype, 'measureText', __measureTextHook)"
+            in stealth_js
+        )
+        assert "textJitter(args[0])" in stealth_js
 
     def test_stealth_webrtc_private_ip_sanitization(self, tmp_path):
         prof = BrowserProfile(id="p_webrtc", name="WebRTC Sanitize")
