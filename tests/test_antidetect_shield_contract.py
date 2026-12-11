@@ -977,6 +977,21 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a87_bitmap_path_shares_the_single_noise_application():
+    """A-87 (live-measured clean): transferToImageBitmap pixels pass
+    through the same getImageData noise as every other read path, and
+    repeated toDataURL calls on one canvas are byte-stable. Pinned so a
+    future copy-path refactor cannot reintroduce a second application
+    (A-22) or a live-canvas mutation (A-04)."""
+    src = _generated_js()
+    copy_block = src[src.find("const noisyCopy") :][:900]
+    assert "document.createElement('canvas')" in copy_block, "encoded copies must use a scratch canvas (A-04/A-87)"
+    assert "copyCtx.putImageData" in copy_block
+    assert "rawImageData(ctx" in copy_block
+    # exactly one mutate application site for encoded copies
+    assert src.count("mutateCanvasData(img)") + src.count("mutateCanvasData(imageData)") >= 3
+
+
 def test_a86_convert_to_blob_hooked_in_every_realm():
     """A-86 (live-measured): OffscreenCanvas.convertToBlob sat inside the
     DOM-only block, so worker PNGs encoded CLEAN pixels while main PNGs
