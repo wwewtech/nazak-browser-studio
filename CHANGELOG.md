@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-108
+## Unreleased — A-94…A-109
 
-Suite: **1169 passed, 6 deselected** (1175 collected).
+Suite: **1170 passed, 6 deselected** (1176 collected).
+
+- **A-109 (P2) — default voice matches the persona language.** The default was `chosen[0]` after a seeded shuffle (live probe: a ja-JP persona got an en-IN default). The default is now a voice in the profile's primary language, with base-language then first-entry fallbacks — as on a real machine whose OS language matches its default voice.
 
 - **A-108 (verified clean) — Intl formats coherent across realms.** Live matrix probe: default-locale currency/date/number formats and resolved timeZone are byte-identical between main and Worker (CDP locale/timezone overrides plus the shield's unspecified-locale hooks). Pinned.
 
