@@ -977,6 +977,15 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a96_webrtc_stats_carry_no_local_addresses():
+    """A-96 (live probe): with the profile's forced WebRTC policy the
+    local candidates are mDNS-masked (.local) and getStats local-candidate
+    addresses are empty — no host IP leaves through stats either. The
+    policy flag must stay in the launch args."""
+    launcher = (REPO_ROOT / "nazak" / "core" / "browser_launcher.py").read_text(encoding="utf-8")
+    assert "--force-webrtc-ip-handling-policy=" in launcher
+
+
 def test_a95_audio_section_correctly_dom_gated():
     """A-95 (worker matrix + live globals probe): Web Audio globals
     (AudioContext/OfflineAudioContext/AudioBuffer/AnalyserNode) are

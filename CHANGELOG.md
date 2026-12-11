@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-95
+## Unreleased — A-94…A-96
 
-Suite: **1156 passed, 6 deselected** (1162 collected).
+Suite: **1157 passed, 6 deselected** (1163 collected).
+
+- **A-96 (verified clean) — WebRTC stats carry no local addresses.** Live probe: local candidates arrive mDNS-masked (`.local`) and `getStats()` local-candidate `address` fields are empty under the profile's forced `--force-webrtc-ip-handling-policy`, so no host IP leaves through stats either. The policy flag is pinned by contract.
 
 - **A-95 (verified) — audio section correctly DOM-gated.** Live globals probe: `AudioContext`/`OfflineAudioContext`/`AudioBuffer`/`AnalyserNode` are absent in Worker realms on stock Chrome, so section 12 rightly stays DOM-gated. This closes the systematic worker-parity audit (A-85…A-95): every section is now either realm-correct by construction or correctly gated, with the boundary pinned by contract tests in both directions.
 
