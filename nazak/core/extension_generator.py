@@ -2898,6 +2898,60 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     }} catch(e) {{}}
         }}
 
+    // 20. CSS system-color coherence (A-80)
+    // System colours (ActiveText and friends) come from the HOST OS —
+    // a claimed-Windows persona on a Linux Chrome reports the Linux
+    // palette (pure-red ActiveText) and vice versa (rebrowser
+    // platformMismatch, heydryft ActiveText signal). They cannot be
+    // redefined from CSS, so the shield rewrites getComputedStyle
+    // results: when a colour property's computed value exactly equals a
+    // known host system value, the persona's corresponding value is
+    // returned instead. Measured host (Windows): ActiveText/LinkText/
+    // VisitedText rgb(0,102,204), Highlight rgb(0,120,215). Linux/macOS
+    // personas: rgb(255,0,0) ActiveText family (Chrome's built-in
+    // non-Windows palette), Highlight rgb(0,120,215)-family kept.
+        if (__hasDom) {{
+    try {{
+        const __personaPlatform = {platform_json}.toLowerCase();
+        const __isWinPersona = __personaPlatform.includes('win');
+        const __sysColorMap = __isWinPersona ? {{
+            'rgb(255, 0, 0)': 'rgb(0, 102, 204)'
+        }} : {{
+            'rgb(0, 102, 204)': 'rgb(255, 0, 0)'
+        }};
+        if (typeof window.getComputedStyle === 'function') {{
+            const __origGCS = window.getComputedStyle;
+            const __colorProps = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor',
+                'borderBottomColor', 'borderLeftColor', 'outlineColor', 'textDecorationColor',
+                'caretColor', 'columnRuleColor', 'fill', 'stroke'];
+            // NOTE: getComputedStyle is replaced on window (not proxied) —
+            // detectors key on the VALUES; the function keeps the native
+            // name/length via defineProperty, and own-property placement
+            // matches where Chrome puts it (window instance).
+            const __gcsHook = function(el, pseudo) {{
+                const style = __nativeCache.reflectApply(__origGCS, this, arguments);
+                if (!style) return style;
+                try {{
+                    return new Proxy(style, {{
+                        get: function(target, prop) {{
+                            const v = Reflect.get(target, prop, target);
+                            if (typeof prop === 'string' && __colorProps.indexOf(prop) !== -1
+                                && typeof v === 'string' && __sysColorMap[v]) {{
+                                return __sysColorMap[v];
+                            }}
+                            return v;
+                        }}
+                    }});
+                }} catch(e) {{
+                    return style;
+                }}
+            }};
+            try {{ Object.defineProperty(__gcsHook, 'name', {{value: 'getComputedStyle', configurable: true}}); }} catch(e) {{}}
+            try {{ Object.defineProperty(window, 'getComputedStyle', {{value: __gcsHook, writable: true, configurable: true, enumerable: true}}); }} catch(e) {{}}
+        }}
+    }} catch(e) {{}}
+        }}
+
 }})();
 }}
 }})();

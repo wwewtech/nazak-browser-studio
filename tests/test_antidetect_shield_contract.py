@@ -975,6 +975,19 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a80_css_system_colors_follow_persona_os():
+    """A-80 (detector matrix, live): CSS system colours come from the HOST
+    OS — a Linux/macOS persona on a Windows host reported the Windows
+    palette for every persona. getComputedStyle results must be rewritten
+    to the persona's palette when they exactly match a host system value."""
+    src = _generated_js()
+    block = src[src.find("// 20. CSS system-color coherence") :][:3600]
+    assert "__sysColorMap" in block
+    assert "rgb(0, 102, 204)" in block and "rgb(255, 0, 0)" in block
+    assert "__gcsHook" in block and "'getComputedStyle'" in block
+    assert "__colorProps" in block
+
+
 def test_a79_webgl_extension_lists_follow_gpu_class():
     """A-79: getSupportedExtensions used to pass host values through while
     the renderer identity was spoofed — an impossible GPU combination.
