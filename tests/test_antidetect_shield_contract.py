@@ -977,6 +977,20 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a92_dom_only_sections_stay_dom_gated():
+    """A-92 (worker matrix + plain control): queryLocalFonts and
+    speechSynthesis do not exist in Worker realms at all (stock Chrome
+    'no-api' in both), so their sections correctly stay DOM-gated. This
+    pins the boundary so a future guard-removal spree doesn't break the
+    Worker realm with window-only references."""
+    src = _generated_js()
+    for marker in ("// 10.1 Local Font Spoofing", "// 10.2 SpeechSynthesis"):
+        start = src.find(marker)
+        assert start != -1, marker
+        header = src[start:][:700]
+        assert "if (__hasDom)" in header.split("try {")[0], f"{marker} must stay DOM-gated (A-92)"
+
+
 def test_a91_worker_realm_sections_are_not_dom_gated():
     """A-91 (worker-parity matrix, live): Battery, WebGL and Permissions
     sections were DOM-gated, so Worker reads leaked host values
