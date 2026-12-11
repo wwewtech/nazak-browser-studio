@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-100
+## Unreleased — A-94…A-101
 
-Suite: **1161 passed, 6 deselected** (1167 collected).
+Suite: **1162 passed, 6 deselected** (1168 collected).
+
+- **A-101 (verified clean) — clipboard surface is native in both realms.** Worker-parity matrix + plain control: `navigator.clipboard` is absent in Worker realms on stock Chrome (`none` in both plain and shielded) and fully native (`Clipboard` prototype, no own props) in main. The shield rightly never touches it; pinned by contract.
 
 - **A-100 (P1) — grease fullVersion padded identically on both surfaces.** Live probe: the JS surface emitted the grease full version verbatim (`"8"`) while the CDP surface zero-padded (`"8.0.0.0"`) — the two Client-Hints surfaces disagreed on the same profile. The shield generator now pads with the same rule as the CDP builder.
 

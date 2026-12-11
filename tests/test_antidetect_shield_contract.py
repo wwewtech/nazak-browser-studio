@@ -977,6 +977,16 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a101_clipboard_untouched_native_surface():
+    """A-101 (worker matrix + plain control): navigator.clipboard exists
+    only in window realms on stock Chrome (worker: 'none' in both plain
+    and shielded). The shield must not fake a clipboard in Workers; main
+    realm keeps the fully native Clipboard object. Pinned: no clipboard
+    hook anywhere in the shield."""
+    src = _generated_js()
+    assert "clipboard" not in src.lower()
+
+
 def test_a100_grease_full_version_padded_like_cdp():
     """A-100 (live probe): the JS surface emitted the grease fullVersion
     verbatim ("8") while the CDP surface zero-padded ("8.0.0.0") — the
