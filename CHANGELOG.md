@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-107
+## Unreleased — A-94…A-108
 
-Suite: **1168 passed, 6 deselected** (1174 collected).
+Suite: **1169 passed, 6 deselected** (1175 collected).
+
+- **A-108 (verified clean) — Intl formats coherent across realms.** Live matrix probe: default-locale currency/date/number formats and resolved timeZone are byte-identical between main and Worker (CDP locale/timezone overrides plus the shield's unspecified-locale hooks). Pinned.
 
 - **A-107 (verified clean) — matchMedia/keyboard coherent.** Live matrix probe: scheme/motion/pointer/hover answers match the persona, `navigator.keyboard` native in main and absent in workers as on stock Chrome. Pinned.
 

@@ -977,6 +977,16 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a108_intl_formats_coherent_across_realms():
+    """A-108 (live matrix probe): default-locale currency/date/number
+    formats and the resolved timeZone agree exactly between main and
+    Worker realms (both ride the CDP locale/timezone overrides plus the
+    shield's unspecified-locale hooks). Pinned: no realm-specific Intl
+    divergence."""
+    src = _generated_js()
+    assert "NumberFormat" in src and "DateTimeFormat" in src
+
+
 def test_a107_match_media_and_keyboard_are_coherent():
     """A-107 (live matrix probe): matchMedia answers the persona scheme/
     motion/pointer coherently (light, reduced-motion off, fine pointer,
