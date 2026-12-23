@@ -2,11 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112
+## Unreleased — A-112…A-113
 
-Suite: **1173 passed, 6 deselected** (1179 collected).
+Suite: **1174 passed, 6 deselected** (1180 collected).
 
 - **A-112 (P1) — width/height media queries follow the spoofed inner size.** `matchMedia('(min-width: Npx)')` answered for the REAL viewport while `innerWidth` reported the spoofed value (live: `innerWidth` 1429 vs `min-width: 1429px` false). The matchMedia hook now evaluates min/max/exact width/height features against the spoofed inner metrics shared from section 5 (`__nseInnerMetrics`, IIFE-scoped — no own-property tell).
+- **A-113 (P1) — layout viewport follows the spoofed inner size.** `documentElement.clientWidth/clientHeight` stayed REAL while `innerWidth/innerHeight` were spoofed (live: 1562 vs 1429; plain Chrome keeps them equal). `Element.clientWidth/Height` now answer the spoofed inner size for `documentElement`/`body` and pass through for every other element.
 
 ## v1.15.7 — Post-Release Audit Rounds A-94…A-111 (2026-12-23)
 
