@@ -977,6 +977,20 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a115_document_geometry_matches_spoofed_inner_size():
+    """A-115 (live, plain-Chrome control): after A-113 the client size was
+    spoofed but documentElement.getBoundingClientRect()/scrollWidth/
+    offsetWidth still reported the REAL layout (1562x962 vs fake inner
+    1635x878). offsetWidth/offsetHeight live on HTMLElement.prototype
+    (measured), so the patch takes the prototype as a parameter."""
+    src = _generated_js()
+    block = src[src.find("A-115 (live") :][:2400]
+    assert "scrollWidth" in block and "offsetWidth" in block
+    assert "HTMLElement.prototype" in block
+    assert "patchClientMetric('offsetWidth', function() { return fakeInnerW; }, htmlProto)" in src
+    assert "new DOMRect(rect.x, rect.y, __nseInnerMetrics.width, __nseInnerMetrics.height)" in src
+
+
 def test_a114_hit_testing_respects_spoofed_viewport():
     """A-114 (live, plain-Chrome control): the layout area stayed wider
     than the spoofed viewport — elementFromPoint(innerWidth+50, 10)

@@ -992,9 +992,13 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // spoofed inner size for documentElement/body and pass through for
         // every other element.
         try {{
-            const patchClientMetric = function(prop, fakeValue) {{
-                if (typeof Element === 'undefined' || !Element.prototype) return;
-                const desc = Object.getOwnPropertyDescriptor(Element.prototype, prop);
+            const patchClientMetric = function(prop, fakeValue, proto) {{
+                // A-115: offsetWidth/offsetHeight live on HTMLElement.prototype
+                // (measured: Element.prototype descriptor is absent), so the
+                // prototype is a parameter — defaulting to Element.prototype.
+                const host = proto || (typeof Element !== 'undefined' ? Element.prototype : null);
+                if (!host) return;
+                const desc = Object.getOwnPropertyDescriptor(host, prop);
                 if (!desc || !desc.get) return;
                 const nativeGet = desc.get;
                 const proxyGet = new Proxy(nativeGet, __stripProxyFromErrors({{
@@ -1010,7 +1014,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }}));
                 __proxyTargets.set(proxyGet, nativeGet);
                 __proxyOfTarget.set(nativeGet, proxyGet);
-                Object.defineProperty(Element.prototype, prop, {{
+                Object.defineProperty(host, prop, {{
                     get: proxyGet, set: desc.set, configurable: true,
                     enumerable: desc.enumerable
                 }});
@@ -1018,6 +1022,17 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }};
             patchClientMetric('clientWidth', function() {{ return fakeInnerW; }});
             patchClientMetric('clientHeight', function() {{ return fakeInnerH; }});
+            // A-115 (live, plain-Chrome control): after A-113 the client size
+            // was spoofed but documentElement.getBoundingClientRect() /
+            // scrollWidth / scrollHeight / offsetWidth / offsetHeight still
+            // reported the REAL layout (1562x962 vs fake inner 1635x878;
+            // plain Chrome keeps them equal). The same documentElement/body
+            // entries now answer the spoofed inner size.
+            patchClientMetric('scrollWidth', function() {{ return fakeInnerW; }});
+            patchClientMetric('scrollHeight', function() {{ return fakeInnerH; }});
+            const htmlProto = (typeof HTMLElement !== 'undefined') ? HTMLElement.prototype : null;
+            patchClientMetric('offsetWidth', function() {{ return fakeInnerW; }}, htmlProto);
+            patchClientMetric('offsetHeight', function() {{ return fakeInnerH; }}, htmlProto);
 
             // A-114 (live, against a plain-Chrome control): the layout area
             // stayed wider than the spoofed viewport — elementFromPoint at
@@ -2826,6 +2841,12 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 apply: function(target, thisArg, args) {{
                     const rect = __nativeCache.reflectApply(target, thisArg, args);
                     if (!rect || rect.width === 0 || rect.height === 0) return rect;
+                    // A-115: the document root's rect is the layout viewport —
+                    // it must report the spoofed inner size (A-113/A-114), not
+                    // the real layout (live: 1562x962 vs 1635x878).
+                    if (__nseInnerMetrics.width > 0 && (thisArg === document.documentElement || thisArg === document.body)) {{
+                        return new DOMRect(rect.x, rect.y, __nseInnerMetrics.width, __nseInnerMetrics.height);
+                    }}
                     const off = nextRectJitter(thisArg);
                     // The WIDTH of a text element follows the same text-derived
                     // offset as the canvas measurement, so the canvas metric and
