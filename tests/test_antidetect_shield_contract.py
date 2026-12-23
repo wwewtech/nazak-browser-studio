@@ -977,6 +977,19 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a116_resolution_media_uses_spoofed_dpr():
+    """A-116 (live, plain-Chrome control): the matchMedia hook only knew
+    *-device-pixel-ratio; the equivalent resolution/min-resolution/
+    max-resolution features answered the HOST density — a spoofed-DPR-1
+    profile on a 2x host reported (min-resolution: 2dppx) true. The hook
+    must now evaluate resolution features with dppx/dpi/dpcm units."""
+    src = _generated_js()
+    block = src[src.find("A-116 (live)") :][:2000]
+    assert "resolution" in block
+    assert "dppx|dpi|dpcm" in block
+    assert "dpi" in block and "dpcm" in block
+
+
 def test_a115_document_geometry_matches_spoofed_inner_size():
     """A-115 (live, plain-Chrome control): after A-113 the client size was
     spoofed but documentElement.getBoundingClientRect()/scrollWidth/

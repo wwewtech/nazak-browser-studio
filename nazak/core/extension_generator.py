@@ -2615,14 +2615,29 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // keeps compound (and/or/not) semantics native instead of regexing
         // a single trailing number.
         const __mmDpr = function(q) {{
-            // returns true/false if q contains a *-device-pixel-ratio
-            // feature, else null (not a DPR query)
-            if (!q.includes('device-pixel-ratio')) return null;
-            const asked = q.match(/((?:min-|max-)?(?:-webkit-)?device-pixel-ratio)\\s*:\\s*([\\d.]+)/);
-            if (!asked) return null;
-            const kind = asked[1].indexOf('min-') === 0 ? 'min'
-                : (asked[1].indexOf('max-') === 0 ? 'max' : 'exact');
-            const want = parseFloat(asked[2]);
+            // returns true/false if q contains a *-device-pixel-ratio or
+            // resolution feature, else null (not a DPR query)
+            // A-116 (live): the hook only knew *-device-pixel-ratio; the
+            // equivalent `resolution`/`min-resolution`/`max-resolution`
+            // features (dppx/dpi/dpcm) answered the HOST density — a
+            // spoofed-DPR-1 profile on a 2x host reported
+            // (min-resolution: 2dppx) true.
+            if (!q.includes('device-pixel-ratio') && !q.includes('resolution')) return null;
+            let kind = 'exact', want = 0;
+            const dprAsked = q.match(/((?:min-|max-)?(?:-webkit-)?device-pixel-ratio)\\s*:\\s*([\\d.]+)/);
+            if (dprAsked) {{
+                kind = dprAsked[1].indexOf('min-') === 0 ? 'min'
+                    : (dprAsked[1].indexOf('max-') === 0 ? 'max' : 'exact');
+                want = parseFloat(dprAsked[2]);
+            }} else {{
+                const resAsked = q.match(/((?:min-|max-)?resolution)\\s*:\\s*([\\d.]+)\\s*(dppx|dpi|dpcm)/);
+                if (!resAsked) return null;
+                kind = resAsked[1].indexOf('min-') === 0 ? 'min'
+                    : (resAsked[1].indexOf('max-') === 0 ? 'max' : 'exact');
+                want = parseFloat(resAsked[2]);
+                if (resAsked[3] === 'dpi') want = want / 96;
+                else if (resAsked[3] === 'dpcm') want = want / 37.7952755906;
+            }}
             if (kind === 'min') return spoofDpr >= want;
             if (kind === 'max') return spoofDpr <= want;
             return Math.abs(spoofDpr - want) < 0.0001;
