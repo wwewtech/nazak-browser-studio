@@ -2,9 +2,9 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-94…A-111
+## v1.15.7 — Post-Release Audit Rounds A-94…A-111 (2026-12-23)
 
-Suite: **1172 passed, 6 deselected** (1178 collected).
+Suite: **1172 passed, 6 deselected** (1178 collected). A-94…A-111 collect the post-v1.15.6 work: five live defects fixed (A-94 measureText jitter on both 2D prototypes in every realm, A-98 Connection values seed-derived, A-99 performance.memory scaled stable singleton, A-100 Client-Hints grease fullVersion unified across surfaces, A-109 default voice matching the persona language) plus verified-clean probes across the worker-realm parity matrix, the external-detector persona matrix and a December upstream sweep (no new detector classes found). A-95…A-97 and A-101…A-108, A-110, A-111 are pinned verifications.
 
 - **A-111 (verified clean) — `document.fonts` native.** Live matrix + plain control identical: status `loaded`, size 0, `check()` true even for a bogus family (stock spec behaviour). The shield's `queryLocalFonts` hook does not disturb FontFaceSet; pinned.
 
