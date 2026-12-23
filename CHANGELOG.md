@@ -2,6 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
+## Unreleased — A-112
+
+Suite: **1173 passed, 6 deselected** (1179 collected).
+
+- **A-112 (P1) — width/height media queries follow the spoofed inner size.** `matchMedia('(min-width: Npx)')` answered for the REAL viewport while `innerWidth` reported the spoofed value (live: `innerWidth` 1429 vs `min-width: 1429px` false). The matchMedia hook now evaluates min/max/exact width/height features against the spoofed inner metrics shared from section 5 (`__nseInnerMetrics`, IIFE-scoped — no own-property tell).
+
 ## v1.15.7 — Post-Release Audit Rounds A-94…A-111 (2026-12-23)
 
 Suite: **1172 passed, 6 deselected** (1178 collected). A-94…A-111 collect the post-v1.15.6 work: five live defects fixed (A-94 measureText jitter on both 2D prototypes in every realm, A-98 Connection values seed-derived, A-99 performance.memory scaled stable singleton, A-100 Client-Hints grease fullVersion unified across surfaces, A-109 default voice matching the persona language) plus verified-clean probes across the worker-realm parity matrix, the external-detector persona matrix and a December upstream sweep (no new detector classes found). A-95…A-97 and A-101…A-108, A-110, A-111 are pinned verifications.
