@@ -977,6 +977,18 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a114_hit_testing_respects_spoofed_viewport():
+    """A-114 (live, plain-Chrome control): the layout area stayed wider
+    than the spoofed viewport — elementFromPoint(innerWidth+50, 10)
+    returned BODY while plain Chrome returns null (elementsFromPoint: 2
+    vs 0). Coordinates outside the spoofed inner rect now answer
+    null/[]; inside coordinates pass through to the native methods."""
+    src = _generated_js()
+    block = src[src.find("A-114 (live") :][:2200]
+    assert "elementFromPoint" in block and "elementsFromPoint" in block
+    assert "x >= fakeInnerW || y >= fakeInnerH" in block
+
+
 def test_a113_layout_viewport_follows_spoofed_inner_size():
     """A-113 (live): innerWidth/innerHeight were spoofed while the layout
     viewport stayed real — documentElement.clientWidth 1562 vs innerWidth

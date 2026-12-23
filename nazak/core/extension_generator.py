@@ -1018,6 +1018,29 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }};
             patchClientMetric('clientWidth', function() {{ return fakeInnerW; }});
             patchClientMetric('clientHeight', function() {{ return fakeInnerH; }});
+
+            // A-114 (live, against a plain-Chrome control): the layout area
+            // stayed wider than the spoofed viewport — elementFromPoint at
+            // innerWidth+50 returned BODY while plain Chrome returns null
+            // (elementsFromPoint: 2 vs 0). Coordinates outside the spoofed
+            // inner rect now answer null / [] exactly like an out-of-viewport
+            // hit; inside coordinates pass through to the native method.
+            if (typeof Document !== 'undefined' && Document.prototype) {{
+                __replaceWithProxy(Document.prototype, 'elementFromPoint', {{
+                    apply: function(target, thisArg, args) {{
+                        const x = Number(args[0]), y = Number(args[1]);
+                        if (x < 0 || y < 0 || x >= fakeInnerW || y >= fakeInnerH) return null;
+                        return __nativeCache.reflectApply(target, thisArg, args);
+                    }}
+                }});
+                __replaceWithProxy(Document.prototype, 'elementsFromPoint', {{
+                    apply: function(target, thisArg, args) {{
+                        const x = Number(args[0]), y = Number(args[1]);
+                        if (x < 0 || y < 0 || x >= fakeInnerW || y >= fakeInnerH) return [];
+                        return __nativeCache.reflectApply(target, thisArg, args);
+                    }}
+                }});
+            }}
         }} catch(e) {{}}
         // The available AREA's origin must match the window's position.
         __replaceGetterWithProxy(Screen.prototype, 'availLeft', fakeAvailLeft);
