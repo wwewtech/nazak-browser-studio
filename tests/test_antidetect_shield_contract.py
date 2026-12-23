@@ -977,6 +977,19 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a112_match_media_width_height_follow_spoofed_inner_size():
+    """A-112 (live probe): min-width media queries answered for the REAL
+    viewport while innerWidth was spoofed — matchMedia('(min-width: 1429px)')
+    was false against innerWidth 1429. Width/height features must evaluate
+    against the spoofed inner metrics, shared from section 5."""
+    src = _generated_js()
+    assert "__nseInnerMetrics" in src
+    block = src[src.find("const __mmOverride") :][:2600]
+    assert "__nseInnerMetrics.width" in block
+    assert "(?:min-|max-)?(?:width|height)" in block
+    assert "__nseInnerMetrics.height" in block
+
+
 def test_a111_document_fonts_status_is_native():
     """A-111 (live matrix + plain control): document.fonts.status is
     'loaded', size 0 on a fresh document, and check() returns true even
@@ -1504,7 +1517,7 @@ def test_a58_matchmedia_returns_real_mediaquerylist():
     call the NATIVE matchMedia first and shadow only `matches` on the real
     instance, with min/max/exact DPR semantics."""
     src = _generated_js()
-    block = src[src.find("// 12c.") :][:3500]
+    block = src[src.find("// 12c.") :][:8000]
     assert "__mmOverride" in block, "the A-58 native-first matchMedia override is missing"
     assert "__nativeCache.reflectApply(target, thisArg, args)" in block, (
         "matchMedia must obtain the genuine MediaQueryList from the native function (A-58)"

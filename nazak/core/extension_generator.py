@@ -356,6 +356,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     // skipped via __hasDom.
     const __hasDom = (typeof window !== 'undefined' && typeof document !== 'undefined');
 
+    // A-112: shared spoofed inner metrics between section 5 (window metrics)
+    // and section 12c (matchMedia). A plain IIFE-scoped object — nothing is
+    // attached to window, so no own-property tell.
+    const __nseInnerMetrics = {{ width: 0, height: 0 }};
+
     // Hunt A-26: the objects the shield returns (the battery, the media
     // devices, the GPU adapter info) must look like the native ones: the
     // native instances carry NO own properties — their values live on the
@@ -945,6 +950,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         const fakeScreenY = fakeAvailTop + Math.max(0, Math.min(16, Math.floor((fakeAvailH - fakeOuterH) / 2)));
         const fakeInnerW = Math.max(1, fakeOuterW - Math.max(0, Math.min(16, chromeW)));
         const fakeInnerH = Math.max(1, fakeOuterH - Math.max(0, Math.min(120, chromeH)));
+        // A-112: the spoofed inner size must be readable by the matchMedia
+        // hook (section 12c) — otherwise min-width media queries answer for
+        // the REAL viewport while innerWidth reports the fake one.
+        try {{ __nseInnerMetrics.width = fakeInnerW; __nseInnerMetrics.height = fakeInnerH; }} catch(e) {{}}
 
         const defineWindowMetric = function(name, value) {{
             // Hunt A-12: in Chrome these are OWN properties of the window
@@ -2555,6 +2564,23 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 forced = false;  // profile default: no preference
             }} else {{
                 forced = __mmDpr(q);
+                if (forced === null && __nseInnerMetrics.width > 0
+                    && /(?:min-|max-)?(?:width|height)\\s*:/.test(q)) {{
+                    // A-112: width/height media features must answer for the
+                    // SPOOFED inner size, not the real viewport — a one-line
+                    // check compares innerWidth with matchMedia(min-width).
+                    const asked = q.match(/((?:min-|max-)?(?:width|height))\\s*:\\s*([\\d.]+)px/);
+                    if (asked) {{
+                        const kind = asked[1].indexOf('min-') === 0 ? 'min'
+                            : (asked[1].indexOf('max-') === 0 ? 'max' : 'exact');
+                        const want = parseFloat(asked[2]);
+                        const have = asked[1].indexOf('height') !== -1
+                            ? __nseInnerMetrics.height : __nseInnerMetrics.width;
+                        if (kind === 'min') forced = have >= want;
+                        else if (kind === 'max') forced = have <= want;
+                        else forced = Math.abs(have - want) < 0.5;
+                    }}
+                }}
             }}
             const mql = __nativeCache.reflectApply(target, thisArg, args);
             if (forced !== null && forced !== mql.matches) {{
