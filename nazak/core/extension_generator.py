@@ -985,6 +985,40 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // screen.width with window.innerWidth would see two different
         // scales).
         defineWindowMetric('devicePixelRatio', safeDpr);
+        // A-113 (live): innerWidth/innerHeight were spoofed while the layout
+        // viewport stayed REAL (documentElement.clientWidth 1562 vs
+        // innerWidth 1429; plain Chrome keeps them equal). Detectors compare
+        // the two. Element.prototype.clientWidth/Height now answer the
+        // spoofed inner size for documentElement/body and pass through for
+        // every other element.
+        try {{
+            const patchClientMetric = function(prop, fakeValue) {{
+                if (typeof Element === 'undefined' || !Element.prototype) return;
+                const desc = Object.getOwnPropertyDescriptor(Element.prototype, prop);
+                if (!desc || !desc.get) return;
+                const nativeGet = desc.get;
+                const proxyGet = new Proxy(nativeGet, __stripProxyFromErrors({{
+                    apply: function(target, thisArg, args) {{
+                        // Let the native getter validate the receiver (throws
+                        // the native TypeError for a non-Element receiver).
+                        const v = __nativeCache.reflectApply(target, thisArg, args);
+                        if (thisArg === document.documentElement || thisArg === document.body) {{
+                            return fakeValue();
+                        }}
+                        return v;
+                    }}
+                }}));
+                __proxyTargets.set(proxyGet, nativeGet);
+                __proxyOfTarget.set(nativeGet, proxyGet);
+                Object.defineProperty(Element.prototype, prop, {{
+                    get: proxyGet, set: desc.set, configurable: true,
+                    enumerable: desc.enumerable
+                }});
+                __redirectToString(proxyGet, nativeGet);
+            }};
+            patchClientMetric('clientWidth', function() {{ return fakeInnerW; }});
+            patchClientMetric('clientHeight', function() {{ return fakeInnerH; }});
+        }} catch(e) {{}}
         // The available AREA's origin must match the window's position.
         __replaceGetterWithProxy(Screen.prototype, 'availLeft', fakeAvailLeft);
         __replaceGetterWithProxy(Screen.prototype, 'availTop', fakeAvailTop);

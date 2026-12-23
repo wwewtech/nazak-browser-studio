@@ -977,6 +977,20 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
 
 
+def test_a113_layout_viewport_follows_spoofed_inner_size():
+    """A-113 (live): innerWidth/innerHeight were spoofed while the layout
+    viewport stayed real — documentElement.clientWidth 1562 vs innerWidth
+    1429 (plain Chrome: equal). Element.clientWidth/Height answer the
+    spoofed inner size for documentElement/body and pass through for
+    every other element (getter proxied over the native getter)."""
+    src = _generated_js()
+    block = src[src.find("A-113 (live)") :][:3200]
+    assert "patchClientMetric('clientWidth'" in block
+    assert "patchClientMetric('clientHeight'" in block
+    assert "document.documentElement || thisArg === document.body" in block
+    assert "__replaceWithProxy(Element.prototype, prop" not in block
+
+
 def test_a112_match_media_width_height_follow_spoofed_inner_size():
     """A-112 (live probe): min-width media queries answered for the REAL
     viewport while innerWidth was spoofed — matchMedia('(min-width: 1429px)')
