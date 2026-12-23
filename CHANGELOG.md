@@ -2,12 +2,13 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-114
+## Unreleased — A-112…A-115
 
-Suite: **1175 passed, 6 deselected** (1181 collected).
+Suite: **1176 passed, 6 deselected** (1182 collected).
 
 - **A-112 (P1) — width/height media queries follow the spoofed inner size.** `matchMedia('(min-width: Npx)')` answered for the REAL viewport while `innerWidth` reported the spoofed value (live: `innerWidth` 1429 vs `min-width: 1429px` false). The matchMedia hook now evaluates min/max/exact width/height features against the spoofed inner metrics shared from section 5 (`__nseInnerMetrics`, IIFE-scoped — no own-property tell).
 - **A-113 (P1) — layout viewport follows the spoofed inner size.** `documentElement.clientWidth/clientHeight` stayed REAL while `innerWidth/innerHeight` were spoofed (live: 1562 vs 1429; plain Chrome keeps them equal). `Element.clientWidth/Height` now answer the spoofed inner size for `documentElement`/`body` and pass through for every other element.
+- **A-115 (P2) — document geometry matches the spoofed inner size.** After A-113 the client size was spoofed, but `documentElement.getBoundingClientRect()`/`scrollWidth`/`scrollHeight`/`offsetWidth`/`offsetHeight` still reported the REAL layout (live: 1562x962 vs fake inner 1635x878). All document/body metrics and the root rect now answer the spoofed inner size; `offsetWidth/Height` are patched on `HTMLElement.prototype` (measured: absent on `Element.prototype`).
 - **A-114 (P2) — hit-testing respects the spoofed viewport.** `elementFromPoint(innerWidth+50, 10)` returned BODY while plain Chrome returns null (the layout area stayed wider than the spoofed inner rect; `elementsFromPoint` 2 vs 0). Coordinates outside the spoofed inner rect now answer null / empty list; inside coordinates pass through to the native methods.
 
 ## v1.15.7 — Post-Release Audit Rounds A-94…A-111 (2026-12-23)
