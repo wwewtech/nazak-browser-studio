@@ -2944,7 +2944,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         const __permStateFor = function(name) {{
             if (name === 'geolocation') return (__permGeoConf.latitude || __permGeoConf.longitude) ? 'granted' : null;
             if (name === 'microphone' || name === 'camera') return 'granted';
-            if (name === 'notifications') return 'default';
+            // A-118 (live): PermissionState only allows granted/denied/prompt.
+            // 'default' is Notification.permission's value, not a permission
+            // query state — returning it was an impossible enum a detector
+            // catches in one line (plain Chrome answered 'prompt').
+            if (name === 'notifications') return 'prompt';
             return null;
         }};
         if (typeof Notification !== 'undefined' && typeof Notification.permission === 'string') {{

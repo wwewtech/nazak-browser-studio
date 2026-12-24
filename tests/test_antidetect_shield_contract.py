@@ -244,6 +244,20 @@ def test_a11_window_geometry_follows_the_profile_screen():
     assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
 
 
+def test_a118_notification_permission_state_is_a_valid_enum():
+    """A-118 (live, plain-Chrome control): permissions.query({name:
+    'notifications'}).state returned 'default' — not a valid PermissionState
+    (only granted/denied/prompt; 'default' is Notification.permission's
+    value). Plain Chrome answered 'prompt'. Notification.permission must
+    still be the legally-correct 'default'."""
+    src = _generated_js()
+    block = src[src.find("// 19. Permissions") :][:2600]
+    for bad in ("return 'default'", 'return "default"'):
+        assert bad not in block, "permissions.query returned Notification's 'default' value (A-118)"
+    assert "if (name === 'notifications') return 'prompt'" in block
+    assert "Object.defineProperty(Notification, 'permission', {value: 'default'" in block
+
+
 def test_a117_launcher_uses_the_profile_window_geometry():
     """A-117: --window-size must come from the shared window_geometry formula
     (86% of the available area), not the raw screen size."""
