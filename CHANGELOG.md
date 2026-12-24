@@ -2,9 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-124
+## Unreleased — A-112…A-126
 
-Suite: **1184 passed, 6 deselected** (1190 collected).
+Suite: **1186 passed, 6 deselected** (1192 collected).
+
+- **A-125 (P1) — media permissions and device labels are coherent.** `permissions.query()` answered microphone/camera `granted` while `getUserMedia` is not intercepted, and `enumerateDevices()` exposed the profile labels — a fresh plain Chrome answers `prompt` and masks label/deviceId/groupId until the permission is granted (measured before/after a CDP grant). Mic/camera now pass through to the native query, and device fields are masked until the native `enumerateDevices()` shows a label/deviceId, then the profile values appear.
+- **A-126 (P2) — audiooutput is a MediaDeviceInfo.** Only input devices are `InputDeviceInfo` (`getCapabilities`); plain Chrome returns a plain `MediaDeviceInfo` for audiooutput. The shield built `InputDeviceInfo` for every kind.
 
 - **A-124 (P2) — `utterance.voice` accepts the profile's voices.** Assigning a spoofed `SpeechSynthesisVoice` to `utterance.voice` threw TypeError — the native setter validates the internal voice slot and a synthetic layer has none (plain Chrome accepts it, `u.voice === voice` true). Our voices are now tracked in a set and the assignment is kept in a WeakMap while real voices (if any) still go through the native setter.
 
