@@ -2,9 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-133
+## Unreleased — A-112…A-135
 
-Suite: **1193 passed, 6 deselected** (1199 collected).
+Suite: **1195 passed, 6 deselected** (1201 collected).
+
+- **A-134 (P2) — identity semantics of repeated reads.** Plain Chrome 158 returns a FRESH object per read for `navigator.userAgentData` and `performance.memory`, and a FRESH array from `speechSynthesis.getVoices()` (same voice objects; mutating one copy never affects the next read). The shield returned cached singletons for all three. The getter helper now accepts a per-read factory; `userAgentData` builds a new instance over a shared layer per read (instances tracked in a WeakSet so the native-proxy guard still throws for foreign receivers), `performance.memory` returns a fresh instance over a shared layer whose field getters now PROXY the native accessors (the old plain-JS getters were the A-131 shape class), and `getVoices()` returns `voiceObjects.slice()`.
+- **A-135 (P2) — `navigator.languages` is a frozen array.** Plain Chrome freezes it (`Object.isFrozen` true, `push` throws TypeError); the shield's was mutable and a page could push into it, changing the next read (measured 2 → 3). Now frozen.
 
 - **A-133 (P2) — `adapter.info` is a prototype getter and is stable per adapter.** Plain Chrome's `GPUAdapter` has no own properties (`info` is a getter on `GPUAdapter.prototype`) and `a.info === a.info` is true, false across two adapters. The shield defined `info` as an OWN property on every adapter (the A-14 tell) and built a fresh info object on every read. The hook now lives on `GPUAdapter.prototype` and caches the layer per adapter in a WeakMap (`a.info === a.info` true, `a.info === b.info` false). Measured remaining identity differences (registered for follow-up): `navigator.userAgentData` and `performance.memory` are fresh objects per read in plain Chrome and `getVoices()` returns a fresh array (same voice objects); the shield returns cached singletons.
 
