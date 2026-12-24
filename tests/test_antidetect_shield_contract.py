@@ -244,6 +244,18 @@ def test_a11_window_geometry_follows_the_profile_screen():
     assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
 
 
+def test_a119_permission_status_onchange_does_not_throw():
+    """A-119 (live, plain-Chrome control): reading `status.onchange` on the
+    shield-made PermissionStatus threw TypeError (Illegal invocation) — the
+    EventHandler accessor rejects the synthetic receiver — while plain
+    Chrome returns null. Shadow onchange with a null data property on the
+    layer (same class of fix as A-98 for NetworkInformation.onchange)."""
+    src = _generated_js()
+    block = src[src.find("// 19. Permissions") :][:3600]
+    assert "onchange: null" in block
+    assert "A-119 (live" in block
+
+
 def test_a118_notification_permission_state_is_a_valid_enum():
     """A-118 (live, plain-Chrome control): permissions.query({name:
     'notifications'}).state returned 'default' — not a valid PermissionState

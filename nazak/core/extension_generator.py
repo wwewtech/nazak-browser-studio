@@ -2964,6 +2964,15 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         const status = __makeNativeLike(PermissionStatus.prototype, {{
                             name: desc.name,
                             state: state
+                        }}, {{
+                            // A-119 (live, plain-Chrome control): reading
+                            // `status.onchange` threw TypeError (Illegal
+                            // invocation) — the EventHandler accessor rejects
+                            // the synthetic receiver, while plain Chrome
+                            // returns null. Shadow it with a null data
+                            // property on the layer, exactly like A-98 did
+                            // for NetworkInformation.onchange.
+                            onchange: null
                         }});
                         // PermissionStatus is an EventTarget in Chrome: give
                         // the instance the native listener surface via the
