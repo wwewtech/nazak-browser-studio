@@ -1733,6 +1733,44 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // ids and a clearWatch no-op on the prototype.
             const __makePosition = function() {{
                 const coordsProto = (typeof GeolocationCoordinates !== 'undefined') ? GeolocationCoordinates.prototype : null;
+                const posProto = (typeof GeolocationPosition !== 'undefined') ? GeolocationPosition.prototype : null;
+                // A-128 (live): GeolocationCoordinates/GeolocationPosition
+                // carry a native toJSON(); on the synthetic layer receiver it
+                // throws TypeError (Illegal invocation) and JSON.stringify()
+                // of a position died with it. Proxy the NATIVE toJSON (native
+                // toString target kept) for our instances only, with the
+                // serialisation in the spec's field order (A-89/A-127 pattern).
+                const nativeCoordsToJSON = coordsProto && coordsProto.toJSON;
+                const nativePosToJSON = posProto && posProto.toJSON;
+                const geoJSONMeta = new WeakMap();
+                const coordsToJSONFn = nativeCoordsToJSON ? new Proxy(nativeCoordsToJSON, __stripProxyFromErrors({{
+                    apply: function(target, thisArg, args) {{
+                        if (!geoJSONMeta.has(thisArg)) return __nativeCache.reflectApply(target, thisArg, args);
+                        return {{
+                            latitude: thisArg.latitude,
+                            longitude: thisArg.longitude,
+                            altitude: thisArg.altitude,
+                            accuracy: thisArg.accuracy,
+                            altitudeAccuracy: thisArg.altitudeAccuracy,
+                            heading: thisArg.heading,
+                            speed: thisArg.speed
+                        }};
+                    }}
+                }})) : null;
+                const posToJSONFn = nativePosToJSON ? new Proxy(nativePosToJSON, __stripProxyFromErrors({{
+                    apply: function(target, thisArg, args) {{
+                        if (!geoJSONMeta.has(thisArg)) return __nativeCache.reflectApply(target, thisArg, args);
+                        let c = thisArg.coords;
+                        try {{ c = (c && typeof c.toJSON === 'function') ? c.toJSON() : c; }} catch(e) {{}}
+                        return {{ coords: c, timestamp: thisArg.timestamp }};
+                    }}
+                }})) : null;
+                const coordsExtra = {{}};
+                if (coordsToJSONFn) {{
+                    __proxyTargets.set(coordsToJSONFn, nativeCoordsToJSON);
+                    __redirectToString(coordsToJSONFn, nativeCoordsToJSON);
+                    coordsExtra.toJSON = coordsToJSONFn;
+                }}
                 const coords = __makeNativeLike(coordsProto, {{
                     latitude: geoConf.latitude,
                     longitude: geoConf.longitude,
@@ -1741,12 +1779,19 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     altitudeAccuracy: null,
                     heading: null,
                     speed: null
-                }});
-                const posProto = (typeof GeolocationPosition !== 'undefined') ? GeolocationPosition.prototype : null;
-                return __makeNativeLike(posProto, {{
+                }}, coordsExtra);
+                const posExtra = {{}};
+                if (posToJSONFn) {{
+                    __proxyTargets.set(posToJSONFn, nativePosToJSON);
+                    __redirectToString(posToJSONFn, nativePosToJSON);
+                    posExtra.toJSON = posToJSONFn;
+                }}
+                const pos = __makeNativeLike(posProto, {{
                     coords: coords,
                     timestamp: function() {{ return Date.now(); }}
-                }});
+                }}, posExtra);
+                try {{ geoJSONMeta.set(coords, true); geoJSONMeta.set(pos, true); }} catch(e) {{}}
+                return pos;
             }};
             let __watchSeq = 0;
             // Hunt A-14: the geolocation methods live on Geolocation.prototype

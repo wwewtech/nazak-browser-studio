@@ -258,6 +258,22 @@ def test_a124_utterance_voice_accepts_synthetic_voices():
     assert "voiceStore.delete(thisArg)" in block
 
 
+def test_a128_geolocation_tojson_is_native_shaped():
+    """A-128 (live): GeolocationCoordinates/GeolocationPosition carry a
+    native toJSON(); on the shield's synthetic layer receiver it threw
+    TypeError (Illegal invocation) and JSON.stringify(position) died with
+    it. The native methods must be proxied for our instances (WeakMap
+    metadata), serialising in IDL field order."""
+    src = _generated_js()
+    geo = src[src.find("// 11. Geolocation API Shield") :][:5200]
+    assert "nativeCoordsToJSON" in geo and "nativePosToJSON" in geo
+    assert "coordsToJSONFn" in geo and "posToJSONFn" in geo
+    assert "geoJSONMeta" in geo
+    assert "latitude: thisArg.latitude," in geo and "longitude: thisArg.longitude," in geo
+    assert "coords: c, timestamp: thisArg.timestamp" in geo
+    assert "A-128 (live" in geo
+
+
 def test_a127_device_capabilities_and_tojson_match_native():
     """A-127 (live, plain-Chrome control): InputDeviceInfo.getCapabilities()
     threw TypeError (Illegal invocation) on the shield's synthetic receiver
@@ -1077,7 +1093,7 @@ def test_a63_geolocation_and_fonts_return_native_shaped_objects():
     returned plain literals in one shared array. Both must be built via
     __makeNativeLike over the native prototypes, fresh per call."""
     src = _generated_js()
-    geo = src[src.find("// 11. Geolocation") :][:3600]
+    geo = src[src.find("// 11. Geolocation") : src.find("// 10.1 Local Font")]
     assert "__makeNativeLike(coordsProto" in geo, "coords must be native-layer instances (A-63)"
     assert "__makeNativeLike(posProto" in geo, "position must be native-layer instance (A-63)"
     assert "__makePosition()" in geo, "a fresh position per call is required (A-63)"
