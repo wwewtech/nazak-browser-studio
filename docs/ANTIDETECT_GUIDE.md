@@ -81,6 +81,7 @@ identity. Below is what is spoofed and the class of detector it answers.
 | `queryLocalFonts()` | Per-profile font pool (24–42 realistic families) | Missing families are backed by a real sibling font through `@font-face src: local(...)`, so the rendering agrees with the claim |
 | `speechSynthesis.getVoices()` | Platform voice pool (8–12 on Windows) | Real `SpeechSynthesisVoice` shape, no own properties |
 | `navigator.plugins` / `mimeTypes` | Desktop-Chrome shape (5 PDF entries, 2 unique top-level mimes) | Native-backed intermediate prototypes; live identity assertions prove the shield installed rather than silently falling back to the host |
+| `getCurrentPosition()` / `watchPosition()` | Profile coordinates on real `GeolocationPosition`/`GeolocationCoordinates` layers | Fresh position per call, `toJSON()` in IDL order (A-128), `timestamp` frozen per position (A-132); own properties none |
 
 ### Geometry, time, network
 
