@@ -376,6 +376,37 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         if (extraProps && typeof extraProps === 'object') {{
             Object.keys(extraProps).forEach(function(k) {{
                 try {{
+                    const nativeExtraDesc = baseProto && Object.getOwnPropertyDescriptor(baseProto, k);
+                    // A-122 (live, plain-Chrome control): an EventHandler
+                    // attribute (onchange) must stay an ACCESSOR. Installing
+                    // it as a null data property made a later
+                    // `obj.onchange = fn` create an OWN property and the
+                    // handler never fired on dispatch — plain Chrome keeps
+                    // own properties empty and invokes the handler. Bridge
+                    // the setter to the native add/removeEventListener.
+                    if (nativeExtraDesc && nativeExtraDesc.get && nativeExtraDesc.set
+                        && /^on[a-z]+$/.test(k)) {{
+                        let handler = null;
+                        let bridge = null;
+                        const evtName = k.slice(2);
+                        const getter = makeNative(function() {{ return handler; }}, 'get ' + k);
+                        const setter = makeNative(function(v) {{
+                            const fn = typeof v === 'function' ? v : null;
+                            if (bridge) {{
+                                try {{ this.removeEventListener(evtName, bridge); }} catch(e) {{}}
+                                bridge = null;
+                            }}
+                            handler = fn;
+                            if (fn) {{
+                                bridge = function(ev) {{ return fn.call(this, ev); }};
+                                try {{ this.addEventListener(evtName, bridge); }} catch(e) {{ bridge = null; }}
+                            }}
+                        }}, 'set ' + k);
+                        Object.defineProperty(layer, k, {{
+                            get: getter, set: setter, configurable: true, enumerable: true
+                        }});
+                        return;
+                    }}
                     Object.defineProperty(layer, k, {{
                         value: extraProps[k], writable: true, configurable: true, enumerable: true
                     }});
@@ -3036,16 +3067,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 downlink: __downMbps,
                 saveData: false,
                 type: 'unknown'
-            }});
-            // onchange is an EventHandler accessor on the native prototype;
-            // its getter throws Illegal invocation on a synthetic receiver.
-            // Shadow it with a plain null data property on the layer (the
-            // fresh native object's onchange reads null too).
-            try {{
-                Object.defineProperty(Object.getPrototypeOf(__connObj), 'onchange', {{
-                    value: null, writable: true, configurable: true, enumerable: true
-                }});
-            }} catch(e) {{}}
+            }}, {{ onchange: null }});
+            // A-122: onchange is installed as an EventHandler ACCESSOR by
+            // __makeNativeLike (the old manual null data property made a
+            // later `conn.onchange = fn` create an own property and the
+            // handler never fired on dispatch).
             const __connDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'connection');
             if (__connDesc && __connDesc.get) {{
                 const connGetter = new Proxy(__connDesc.get, __stripProxyFromErrors({{

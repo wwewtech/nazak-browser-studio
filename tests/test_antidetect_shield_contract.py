@@ -244,6 +244,21 @@ def test_a11_window_geometry_follows_the_profile_screen():
     assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
 
 
+def test_a122_eventhandler_attributes_stay_accessors():
+    """A-122 (live, plain-Chrome control): after A-121, assigning
+    `conn.onchange = fn` created an OWN property on the layer instead of
+    using an EventHandler accessor, and the handler never fired on
+    dispatchEvent (plain Chrome: no own props, handler invoked).
+    __makeNativeLike must turn an EventHandler attribute given as null into
+    a get/set accessor that bridges to add/removeEventListener."""
+    src = _generated_js()
+    helper = src[src.find("const __makeNativeLike") :][:4200]
+    assert "A-122 (live" in helper
+    assert "addEventListener(evtName, bridge)" in helper
+    assert "removeEventListener(evtName, bridge)" in helper
+    assert "/^on[a-z]+$/.test(k)" in helper
+
+
 def test_a121_eventtarget_methods_work_on_shield_objects():
     """A-121 (live, plain-Chrome control): EventTarget-derived shield objects
     (NetworkInformation, PermissionStatus, BatteryManager) were built from
@@ -252,7 +267,7 @@ def test_a121_eventtarget_methods_work_on_shield_objects():
     plain Chrome answered normally. __makeNativeLike must build such an
     instance from a real EventTarget and swap its prototype to the layer."""
     src = _generated_js()
-    helper = src[src.find("const __makeNativeLike") :][:3000]
+    helper = src[src.find("const __makeNativeLike") : src.find("// 0. Native Function")]
     assert "new EventTarget()" in helper, "EventTarget-derived instances need real internal slots (A-121)"
     assert "Object.setPrototypeOf(et, layer)" in helper
     assert "etProto.isPrototypeOf(baseProto)" in helper, (
@@ -264,12 +279,16 @@ def test_a119_permission_status_onchange_does_not_throw():
     """A-119 (live, plain-Chrome control): reading `status.onchange` on the
     shield-made PermissionStatus threw TypeError (Illegal invocation) — the
     EventHandler accessor rejects the synthetic receiver — while plain
-    Chrome returns null. Shadow onchange with a null data property on the
-    layer (same class of fix as A-98 for NetworkInformation.onchange)."""
+    Chrome returns null. A-122 replaced the null data property with a real
+    EventHandler ACCESSOR (so assignment neither creates own props nor
+    breaks dispatch); reading it still returns null."""
     src = _generated_js()
     block = src[src.find("// 19. Permissions") :][:3600]
     assert "onchange: null" in block
     assert "A-119 (live" in block
+    helper = src[src.find("const __makeNativeLike") :][:4200]
+    assert "A-122 (live" in helper, "onchange must stay an EventHandler accessor (A-122)"
+    assert "addEventListener(evtName, bridge)" in helper
 
 
 def test_a118_notification_permission_state_is_a_valid_enum():
@@ -1240,8 +1259,9 @@ def test_a98_connection_values_are_seed_derived():
     src = _generated_js()
     block = src[src.find("// 19b. Network Information coherence") :][:2600]
     assert "__connSeed" in block
-    assert "Object.getPrototypeOf(__connObj), 'onchange'" in block
     assert "__makeNativeLike(__connProto" in block
+    # A-122: onchange now comes through the shared EventHandler accessor
+    assert "{ onchange: null })" in block
 
 
 def test_a97_voices_load_asynchronously_with_event():
