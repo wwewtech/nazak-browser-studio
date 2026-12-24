@@ -244,6 +244,19 @@ def test_a11_window_geometry_follows_the_profile_screen():
     assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
 
 
+def test_a123_battery_eventhandler_attributes_are_accessors():
+    """A-123 (live, plain-Chrome control): BatteryManager's four EventHandler
+    attributes threw TypeError on read AND write (Illegal invocation) while
+    plain Chrome reads null and fires an assigned handler on dispatch. They
+    now go through A-122's EventHandler accessor branch."""
+    src = _generated_js()
+    block = src[src.find("const __batterySingleton = __makeNativeLike") :][:1400]
+    for attr in ("onchargingchange", "onchargingtimechange", "ondischargingtimechange", "onlevelchange"):
+        assert attr in block, f"battery {attr} must be an EventHandler accessor (A-123)"
+    assert "A-123 (live" in block
+    assert "onlevelchange: null" in block
+
+
 def test_a122_eventhandler_attributes_stay_accessors():
     """A-122 (live, plain-Chrome control): after A-121, assigning
     `conn.onchange = fn` created an OWN property on the layer instead of

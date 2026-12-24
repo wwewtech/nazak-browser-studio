@@ -1591,6 +1591,17 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 chargingTime: batData.charging_time,
                 dischargingTime: batData.discharging_time,
                 level: batData.level
+            }}, {{
+                // A-123 (live, plain-Chrome control): BatteryManager's four
+                // EventHandler attributes threw TypeError (Illegal
+                // invocation) on both read and write — plain Chrome reads
+                // them as null and assigning a handler makes it fire on
+                // dispatch. A-122's EventHandler accessor branch installs
+                // them as get/set accessors bridged to addEventListener.
+                onchargingchange: null,
+                onchargingtimechange: null,
+                ondischargingtimechange: null,
+                onlevelchange: null
             }});
             // Class 2 fix: a Proxy over the NATIVE getBattery.
             __replaceWithProxy(__batteryHost, 'getBattery', {{
