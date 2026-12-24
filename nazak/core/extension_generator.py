@@ -706,7 +706,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     // the property through the constructor, without a receiver) throws the
     // native TypeError with the native stack — exactly like a real getter —
     // and only a legitimate call returns our value.
-    const __replaceGetterWithProxy = function(obj, propName, value) {{
+    const __replaceGetterWithProxy = function(obj, propName, value, factory) {{
         try {{
             const desc = Object.getOwnPropertyDescriptor(obj, propName);
             if (!desc || !desc.get) return false;
@@ -717,7 +717,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     // TypeError a real getter throws when there is no
                     // receiver (CreepJS 'failed illegal error').
                     __nativeCache.reflectApply(target, thisArg, args);
-                    return value;
+                    // A-134 (live, plain-Chrome control): some getters return
+                    // a FRESH object per read in plain Chrome
+                    // (navigator.userAgentData, performance.memory) — a
+                    // caller passing `factory` gets the value built per read.
+                    return factory ? value() : value;
                 }}
             }}));
             __proxyTargets.set(proxyObj, nativeGet);
@@ -783,14 +787,14 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     const __navProtos = [];
     if (typeof Navigator !== 'undefined' && Navigator.prototype) __navProtos.push(Navigator.prototype);
     if (typeof WorkerNavigator !== 'undefined' && WorkerNavigator.prototype) __navProtos.push(WorkerNavigator.prototype);
-    const __defineNav = function(name, value) {{
+    const __defineNav = function(name, value, factory) {{
         // Class 1 fix: the navigator getters are Proxies over the NATIVE
         // getters. The trap runs the native getter first, so an access
         // without a receiver (Navigator.prototype.webdriver) throws the
         // native TypeError exactly like a real getter (CreepJS
         // 'failed illegal error' fired for all of these before).
         __navProtos.forEach(function(proto) {{
-            const done = __replaceGetterWithProxy(proto, name, value);
+            const done = __replaceGetterWithProxy(proto, name, value, factory);
             if (!done) {{
                 // The property may live higher up the prototype chain (e.g.
                 // deviceMemory on WorkerNavigator comes from a parent
@@ -806,7 +810,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         const proxyObj = new Proxy(nativeGet, __stripProxyFromErrors({{
                             apply: function(target, thisArg, args) {{
                                 __nativeCache.reflectApply(target, thisArg, args);
-                                return value;
+                                return factory ? value() : value;
                             }}
                         }}));
                         __proxyTargets.set(proxyObj, nativeGet);
@@ -828,7 +832,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     try {{
                         const g = makeNative(function() {{
                             if (this == null) throw new TypeError('Illegal invocation');
-                            return value;
+                            return factory ? value() : value;
                         }}, 'get ' + name);
                         Object.defineProperty(proto, name, {{
                             get: g, configurable: true, enumerable: true
@@ -880,6 +884,20 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // prototype stays in the chain, and the accessors keep their native
         // shape (Proxy over the native getter where one exists).
         const uaDataLayer = Object.create(uaDataProto);
+        // A-134 (live, plain-Chrome control): plain Chrome returns a FRESH
+        // NavigatorUAData object per `navigator.userAgentData` read
+        // (`navigator.userAgentData === navigator.userAgentData` is false; 3
+        // repetitions of 5 samples agreed). The shield returned a cached
+        // singleton. The layer is shared; every read builds a new instance
+        // over it, and a WeakSet identifies OUR instances so the guards below
+        // still work while foreign receivers fall through to the native
+        // accessor and throw the native TypeError.
+        const uaDataInstances = new WeakSet();
+        const makeUaData = function() {{
+            const inst = Object.create(uaDataLayer);
+            uaDataInstances.add(inst);
+            return inst;
+        }};
         const __defineUADataGetter = function(name, value) {{
             const desc = Object.getOwnPropertyDescriptor(uaDataProto, name);
             const nativeGet = desc && desc.get;
@@ -892,7 +910,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         // value; a bad receiver falls through to the native
                         // getter and throws the native TypeError, exactly like a
                         // real Web IDL accessor.
-                        if (thisArg !== uaData) {{
+                        if (!thisArg || !uaDataInstances.has(thisArg)) {{
                             __nativeCache.reflectApply(target, thisArg, args);
                         }}
                         return value;
@@ -918,7 +936,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         __defineUADataGetter('mobile', {str(fp.mobile).lower()});
         __defineUADataGetter('platform', {ch_platform_json});
         // The instance itself carries NO own properties (A-54).
-        const uaData = Object.create(uaDataLayer);
+        const uaData = makeUaData();
         // A-46: a synthetic UAData object has no native internal slots.  Use
         // the real receiver to preserve argument validation and illegal-
         // invocation semantics, then replace only the successful result.
@@ -935,7 +953,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
             __replaceWithProxy(uaDataLayer, 'getHighEntropyValues', {{
                 apply: function(target, thisArg, args) {{
-                    if (thisArg !== uaData) {{
+                    if (!thisArg || !uaDataInstances.has(thisArg)) {{
                         return __nativeCache.reflectApply(target, thisArg, args);
                     }}
                     return __nativeCache.reflectApply(target, nativeUaNdata, args).then(function() {{
@@ -970,7 +988,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
             __replaceWithProxy(uaDataLayer, 'toJSON', {{
                 apply: function(target, thisArg, args) {{
-                    if (thisArg !== uaData) {{
+                    if (!thisArg || !uaDataInstances.has(thisArg)) {{
                         return __nativeCache.reflectApply(target, thisArg, args);
                     }}
                     __nativeCache.reflectApply(target, nativeUaNdata, args);
@@ -978,12 +996,17 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }}
             }});
         }}
-        __defineNav('userAgentData', __navGetter('userAgentData', uaData));
+        __defineNav('userAgentData', function() {{ return makeUaData(); }}, true);
     }} catch(e) {{}}
 
     // 4. Languages & Locale
     try {{
         const langs = {languages_json};
+        // A-135 (live, plain-Chrome control): navigator.languages is a
+        // FROZEN array in plain Chrome (Object.isFrozen true, push throws
+        // TypeError). Ours was mutable — a page could push into it and the
+        // next read reported the mutated array (measured 2 -> 3).
+        Object.freeze(langs);
         __defineNav('languages', __navGetter('languages', langs));
         __defineNav('language', __navGetter('language', langs[0] || "en-US"));
     }} catch(e) {{}}
@@ -2417,9 +2440,14 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 apply: function(target, thisArg, args) {{
                     if (!voicesReady) {{
                         startVoicesLoad();
+                        // A-134 (live, plain-Chrome control): plain Chrome
+                        // returns a FRESH array per getVoices() call (the
+                        // array differs, its voice objects are the same and
+                        // mutating one copy never affects the next read).
                         return [];
                     }}
-                    return voiceObjects;
+                    // A-134: fresh array, same voice objects.
+                    return voiceObjects.slice();
                 }}
             }});
         }}
@@ -3388,28 +3416,55 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             const __scaleMem = function(v) {{
                 return Math.max(0, Math.round(v * __memFactor) + __memOffset);
             }};
-            let __memSingleton = null;
+            // A-134 (live, plain-Chrome control): plain Chrome returns a
+            // FRESH MemoryInfo object on every `performance.memory` read (the
+            // prototype is shared, the getters are native accessors on it).
+            // The shield returned one cached singleton — `performance.memory
+            // === performance.memory` was true where plain Chrome says false.
+            // Build the value layer ONCE with native-proxied getters and
+            // return a fresh instance over it per read (A-131 shape class).
             let __memNative = null;
+            let __memLayer = null;
             const __memGetter = new Proxy(__nativeMemDesc.get, __stripProxyFromErrors({{
                 apply: function(target, thisArg, args) {{
                     const native = __nativeCache.reflectApply(target, thisArg, args);
                     if (!native) return native;
                     __memNative = native;
-                    if (__memSingleton) return __memSingleton;
-                    const proto = Object.getPrototypeOf(native);
-                    const layer = Object.create(proto);
-                    ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit'].forEach(function(k) {{
-                        try {{
-                            Object.defineProperty(layer, k, {{
-                                get: function() {{
-                                    return __scaleMem((__memNative && __memNative[k]) || 0);
-                                }},
-                                configurable: true, enumerable: true
-                            }});
-                        }} catch(e) {{}}
-                    }});
-                    __memSingleton = Object.create(layer);
-                    return __memSingleton;
+                    if (!__memLayer) {{
+                        const proto = Object.getPrototypeOf(native);
+                        const layer = Object.create(proto);
+                        ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit'].forEach(function(k) {{
+                            try {{
+                                const nativeFieldDesc = Object.getOwnPropertyDescriptor(proto, k);
+                                const nativeFieldGet = nativeFieldDesc && nativeFieldDesc.get;
+                                const valueFor = function() {{
+                                    return __scaleMem(__memNative ? __memNative[k] : 0);
+                                }};
+                                let fieldGetter;
+                                if (nativeFieldGet) {{
+                                    fieldGetter = new Proxy(nativeFieldGet, __stripProxyFromErrors({{
+                                        apply: function(target2, thisArg2, args2) {{
+                                            if (!thisArg2 || Object.getPrototypeOf(thisArg2) !== layer) {{
+                                                return __nativeCache.reflectApply(target2, thisArg2, args2);
+                                            }}
+                                            return valueFor();
+                                        }}
+                                    }}));
+                                    __proxyTargets.set(fieldGetter, nativeFieldGet);
+                                    __proxyOfTarget.set(nativeFieldGet, fieldGetter);
+                                    __redirectToString(fieldGetter, nativeFieldGet);
+                                }} else {{
+                                    fieldGetter = makeNative(function() {{ return valueFor(); }}, 'get ' + k);
+                                }}
+                                Object.defineProperty(layer, k, {{
+                                    get: fieldGetter,
+                                    configurable: true, enumerable: true
+                                }});
+                            }} catch(e) {{}}
+                        }});
+                        __memLayer = layer;
+                    }}
+                    return Object.create(__memLayer);
                 }}
             }}));
             __proxyTargets.set(__memGetter, __nativeMemDesc.get);

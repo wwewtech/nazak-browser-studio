@@ -818,7 +818,10 @@ def test_a54_useragentdata_instance_has_no_own_properties():
     assert "const uaDataLayer = Object.create(uaDataProto)" in ua_block, (
         "A-54: an intermediate prototype layer must exist"
     )
-    assert "const uaData = Object.create(uaDataLayer)" in ua_block, (
+    assert "const makeUaData = function()" in ua_block, (
+        "A-134: every userAgentData read must build a new instance over the layer"
+    )
+    assert "const inst = Object.create(uaDataLayer)" in ua_block, (
         "A-54: the instance must be created from the layer, not from Object.prototype"
     )
     assert "__defineUADataGetter('brands'" in ua_block, "A-54: brands must be installed via the getter helper"
@@ -839,8 +842,8 @@ def test_a54_useragentdata_instance_has_no_own_properties():
     )
     # The accessors on the layer must not invoke the native getter with the
     # synthetic receiver (that would throw "Illegal invocation").
-    assert "if (thisArg !== uaData)" in ua_block, (
-        "A-54: the accessor apply trap must guard against the synthetic receiver"
+    assert "if (!thisArg || !uaDataInstances.has(thisArg))" in ua_block, (
+        "A-54/A-134: the accessor apply trap must guard against the synthetic receiver"
     )
 
 
@@ -1332,14 +1335,19 @@ def test_a100_grease_full_version_padded_like_cdp():
 def test_a99_performance_memory_is_scaled_singleton():
     """A-99 (live probe): performance.memory reported the raw host heap
     through a fresh object per read. Values must be seed-rescaled on a
-    stable singleton layer with no own properties (the MemoryInfo
-    constructor global is absent in this Chrome — prototype comes from
-    the native object)."""
+    layer with no own properties (the MemoryInfo constructor global is
+    absent in this Chrome — prototype comes from the native object).
+    A-134 (live, plain-Chrome control): plain Chrome returns a FRESH object
+    per read, so the layer is shared but the instance must be new each time
+    and the field getters must be native-proxied (A-131 shape class)."""
     src = _generated_js()
-    block = src[src.find("// 19c. performance.memory coherence") :][:2400]
-    assert "__memSingleton" in block
+    block = src[src.find("// 19c. performance.memory coherence") :][:5200]
+    assert "__memLayer" in block and "return Object.create(__memLayer)" in block
     assert "__scaleMem" in block
     assert "__memNative" in block
+    assert "__redirectToString(fieldGetter, nativeFieldGet)" in block, (
+        "the field getters must proxy the native accessors (A-131 shape class)"
+    )
     assert "'__src'" not in block, "service field leaked into own props (A-99)"
 
 
@@ -1463,6 +1471,36 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     block = src[src.find("Media Devices Shield") :][:3600]
     assert '"dev_" +' not in block and '"grp_" +' not in block
     assert "__fbHash" in block
+
+
+def test_a134_identity_semantics_of_repeated_reads():
+    """A-134 (live, plain-Chrome control): plain Chrome returns a FRESH object
+    per read for navigator.userAgentData and performance.memory, and a FRESH
+    array from getVoices() (same voice objects). The shield returned cached
+    singletons for all three. getter helper now supports a per-read factory;
+    uaData instances are tracked in a WeakSet so the native-proxy guard still
+    rejects foreign receivers."""
+    src = _generated_js()
+    helper = src[src.find("const __replaceGetterWithProxy") :][:1600]
+    assert "factory ? value() : value" in helper
+    nav_helper = src[src.find("const __defineNav = function") :][:3400]
+    assert "factory ? value() : value" in nav_helper
+    assert "uaDataInstances" in src and "new WeakSet()" in src
+    assert "__defineNav('userAgentData', function()" in src
+    memory_block = src[src.find("// 19c. performance.memory coherence") :][:5200]
+    assert "return Object.create(__memLayer)" in memory_block
+    voices_block = src[src.find("// Class 2 fix: a Proxy over the NATIVE getVoices") :][:1100]
+    assert "return voiceObjects.slice();" in voices_block
+
+
+def test_a135_navigator_languages_is_frozen():
+    """A-135 (live, plain-Chrome control): plain Chrome's navigator.languages
+    is a FROZEN array (push throws TypeError). Ours was mutable and pushing
+    into it changed the next read (2 -> 3). The shield must freeze it."""
+    src = _generated_js()
+    block = src[src.find("// 4. Languages & Locale") :][:700]
+    assert "Object.freeze(langs);" in block
+    assert "A-135 (live" in block
 
 
 def test_a133_adapter_info_lives_on_the_prototype_and_is_stable():

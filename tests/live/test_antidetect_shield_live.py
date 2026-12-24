@@ -345,7 +345,7 @@ PROBE = r"""() => {
           'proto=' + Object.getPrototypeOf(a.info).constructor.name +
           ' own=' + (Object.getOwnPropertyNames(a.info).join(',') || '(none)') +
           ' getter=' + nativeFunctionShape(Object.getOwnPropertyDescriptor(Object.getPrototypeOf(a.info), 'vendor').get) +
-          ' infoGetter=' + nativeFunctionShape(Object.getOwnPropertyDescriptor(a, 'info').get)))
+          ' infoGetter=' + nativeFunctionShape(Object.getOwnPropertyDescriptor(GPUAdapter.prototype, 'info').get)))
       : Promise.resolve('no-gpu')),
     navigator.userAgentData.getHighEntropyValues([]).then(
       (values) => 'keys=' + Object.keys(values).join(',') + ' json=' + JSON.stringify(values).slice(0, 200),
