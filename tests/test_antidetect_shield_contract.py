@@ -244,6 +244,22 @@ def test_a11_window_geometry_follows_the_profile_screen():
     assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
 
 
+def test_a121_eventtarget_methods_work_on_shield_objects():
+    """A-121 (live, plain-Chrome control): EventTarget-derived shield objects
+    (NetworkInformation, PermissionStatus, BatteryManager) were built from
+    Object.create(layer) and so had no EventTarget internal slots —
+    addEventListener/removeEventListener/dispatchEvent threw TypeError while
+    plain Chrome answered normally. __makeNativeLike must build such an
+    instance from a real EventTarget and swap its prototype to the layer."""
+    src = _generated_js()
+    helper = src[src.find("const __makeNativeLike") :][:3000]
+    assert "new EventTarget()" in helper, "EventTarget-derived instances need real internal slots (A-121)"
+    assert "Object.setPrototypeOf(et, layer)" in helper
+    assert "etProto.isPrototypeOf(baseProto)" in helper, (
+        "the EventTarget branch must cover subclasses (PermissionStatus, BatteryManager, ...) (A-121)"
+    )
+
+
 def test_a119_permission_status_onchange_does_not_throw():
     """A-119 (live, plain-Chrome control): reading `status.onchange` on the
     shield-made PermissionStatus threw TypeError (Illegal invocation) — the

@@ -410,6 +410,23 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }});
             }} catch(e) {{}}
         }});
+        // A-121 (live, plain-Chrome control): an EventTarget-derived shield
+        // object (NetworkInformation, PermissionStatus, BatteryManager) was
+        // built with Object.create(layer) and so had NO EventTarget internal
+        // slots — addEventListener/removeEventListener/dispatchEvent threw
+        // TypeError while plain Chrome answered normally, and an event the
+        // detector dispatches (e.g. NetworkInformation 'change') could never
+        // fire. Build such an instance from new EventTarget() and swap its
+        // prototype to the value layer: the internal slots stay, the values
+        // live on the layer, the instance keeps no own properties.
+        const etProto = (typeof EventTarget !== 'undefined') ? EventTarget.prototype : null;
+        if (etProto && baseProto && (baseProto === etProto || etProto.isPrototypeOf(baseProto))) {{
+            try {{
+                const et = new EventTarget();
+                Object.setPrototypeOf(et, layer);
+                return et;
+            }} catch(e) {{}}
+        }}
         return Object.create(layer);
     }};
 
