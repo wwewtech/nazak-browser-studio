@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-129
+## Unreleased — A-112…A-130
 
-Suite: **1189 passed, 6 deselected** (1195 collected).
+Suite: **1190 passed, 6 deselected** (1196 collected).
+
+- **A-130 (P2) — no fabricated `NetworkInformation.type`.** A prototype-layer differential against native `NetworkInformation.prototype` showed the shield's `navigator.connection` carried a `type: 'unknown'` member that Chrome 158 does not have (`'type' in conn` is false in plain Chrome; measured). Every other spoofed interface matched the native member list exactly. `type` is removed; `effectiveType`/`rtt`/`downlink`/`saveData` unchanged.
 
 - **A-129 (P2) — GPUAdapterInfo has no `toJSON`, pulls its missing native getters.** Plain Chrome 158's `GPUAdapterInfo` has NO `toJSON` (`toJSON` undefined, `JSON.stringify(info)` is `{}`). A-89 had added a plain-JS `toJSON` — stringify then leaked four fields and the function's non-native `toString` was a giveaway (measured PLAINJS vs native). It is removed. Its other prototype getters (`isFallbackAdapter`, `subgroupMaxSize`, `subgroupMinSize`) threw TypeError (Illegal invocation) on our layer while plain Chrome returns `false` / `32` / `8`; the layer now carries those values. Supersedes A-89's toJSON half.
 
