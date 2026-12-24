@@ -1465,6 +1465,19 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     assert "__fbHash" in block
 
 
+def test_a132_geolocation_timestamp_is_frozen_per_position():
+    """A-132 (live, plain-Chrome control): a native GeolocationPosition's
+    timestamp is ONE value fixed when the position is created — the shield's
+    `timestamp: function() { return Date.now(); }` produced a new value on
+    every read (measured delta 1011 ms across three reads). It must be
+    frozen per position while each position still gets a fresh timestamp."""
+    src = _generated_js()
+    geo = src[src.find("// 11. Geolocation API Shield") :][:6200]
+    assert "timestamp: function() {{ return Date.now(); }}" not in geo
+    assert "timestamp: Date.now()" in geo
+    assert "A-132 (live" in geo
+
+
 def test_a131_native_accessor_targets_and_chain_lookup():
     """A-131 (live, plain-Chrome control): the EventHandler accessors added
     by A-122/A-123 were plain makeNative() functions — own `prototype`,

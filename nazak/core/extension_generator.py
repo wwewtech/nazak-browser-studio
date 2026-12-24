@@ -1830,7 +1830,13 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }}
                 const pos = __makeNativeLike(posProto, {{
                     coords: coords,
-                    timestamp: function() {{ return Date.now(); }}
+                    // A-132 (live, plain-Chrome control): a native
+                    // GeolocationPosition's timestamp is ONE value fixed when
+                    // the position is created (measured: three reads over
+                    // ~1 s differed by 1011 ms with a Date.now() getter).
+                    // Freeze it at construction; each __makePosition() call
+                    // still gets a fresh timestamp.
+                    timestamp: Date.now()
                 }}, posExtra);
                 try {{ geoJSONMeta.set(coords, true); geoJSONMeta.set(pos, true); }} catch(e) {{}}
                 return pos;
