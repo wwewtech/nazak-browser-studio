@@ -1465,6 +1465,18 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     assert "__fbHash" in block
 
 
+def test_a130_connection_has_no_fabricated_type_member():
+    """A-130 (live, plain-Chrome control): the shield's NetworkInformation
+    layer carried a fabricated `type: 'unknown'` member while Chrome 158's
+    NetworkInformation.prototype has NO `type` ('type' in conn === false in
+    plain Chrome). The layer must expose exactly the native member list."""
+    src = _generated_js()
+    block = src[src.find("// 19b. Network Information coherence") :][:2600]
+    assert "type: 'unknown'" not in block, "Chrome 158 has no NetworkInformation.type (A-130)"
+    assert "A-130 (live" in block
+    assert "effectiveType: __effType" in block and "saveData: false" in block
+
+
 def test_a129_gpu_adapter_info_has_no_tojson():
     """A-129 (live, plain-Chrome control): Chrome 158's GPUAdapterInfo has NO
     toJSON — plain: `toJSON` undefined and JSON.stringify(info) is `{}`.

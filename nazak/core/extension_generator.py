@@ -3276,8 +3276,12 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 effectiveType: __effType,
                 rtt: __rttMs,
                 downlink: __downMbps,
-                saveData: false,
-                type: 'unknown'
+                saveData: false
+                // A-130 (live, plain-Chrome control): a fabricated `type`
+                // member lived on our layer (version-locked "unknown") while
+                // Chrome 158's NetworkInformation.prototype has NO `type`
+                // (plain: 'type' in conn === false). The layer now exposes
+                // exactly the native member list.
             }}, {{ onchange: null }});
             // A-122: onchange is installed as an EventHandler ACCESSOR by
             // __makeNativeLike (the old manual null data property made a
