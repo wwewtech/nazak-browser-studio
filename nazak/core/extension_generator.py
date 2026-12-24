@@ -389,19 +389,47 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         let handler = null;
                         let bridge = null;
                         const evtName = k.slice(2);
-                        const getter = makeNative(function() {{ return handler; }}, 'get ' + k);
-                        const setter = makeNative(function(v) {{
-                            const fn = typeof v === 'function' ? v : null;
-                            if (bridge) {{
-                                try {{ this.removeEventListener(evtName, bridge); }} catch(e) {{}}
-                                bridge = null;
+                        // A-131 (live, plain-Chrome control): the earlier
+                        // version wrapped plain functions with makeNative(),
+                        // so the accessor still carried own `prototype`,
+                        // could be constructed (new fn() -> ok) and showed
+                        // ownKeys length,name,prototype — while a native
+                        // accessor has only length,name and throws on
+                        // construct (the A-50 class of tell). Proxy the
+                        // NATIVE accessor pair instead.
+                        const nativeEvtGet = nativeExtraDesc.get;
+                        const nativeEvtSet = nativeExtraDesc.set;
+                        const getter = new Proxy(nativeEvtGet, __stripProxyFromErrors({{
+                            apply: function(target, thisArg, args) {{
+                                if (!thisArg || Object.getPrototypeOf(thisArg) !== layer) {{
+                                    return __nativeCache.reflectApply(target, thisArg, args);
+                                }}
+                                return handler;
                             }}
-                            handler = fn;
-                            if (fn) {{
-                                bridge = function(ev) {{ return fn.call(this, ev); }};
-                                try {{ this.addEventListener(evtName, bridge); }} catch(e) {{ bridge = null; }}
+                        }}));
+                        const setter = new Proxy(nativeEvtSet, __stripProxyFromErrors({{
+                            apply: function(target, thisArg, args) {{
+                                if (!thisArg || Object.getPrototypeOf(thisArg) !== layer) {{
+                                    return __nativeCache.reflectApply(target, thisArg, args);
+                                }}
+                                const fn = typeof args[0] === 'function' ? args[0] : null;
+                                if (bridge) {{
+                                    try {{ thisArg.removeEventListener(evtName, bridge); }} catch(e) {{}}
+                                    bridge = null;
+                                }}
+                                handler = fn;
+                                if (fn) {{
+                                    bridge = function(ev) {{ return fn.call(thisArg, ev); }};
+                                    try {{ thisArg.addEventListener(evtName, bridge); }} catch(e) {{ bridge = null; }}
+                                }}
                             }}
-                        }}, 'set ' + k);
+                        }}));
+                        __proxyTargets.set(getter, nativeEvtGet);
+                        __proxyTargets.set(setter, nativeEvtSet);
+                        __proxyOfTarget.set(nativeEvtGet, getter);
+                        __proxyOfTarget.set(nativeEvtSet, setter);
+                        __redirectToString(getter, nativeEvtGet);
+                        __redirectToString(setter, nativeEvtSet);
                         Object.defineProperty(layer, k, {{
                             get: getter, set: setter, configurable: true, enumerable: true
                         }});
@@ -415,7 +443,22 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         }}
         Object.keys(values).forEach(function(k) {{
             try {{
-                const desc = baseProto && Object.getOwnPropertyDescriptor(baseProto, k);
+                // A-131 (live, plain-Chrome control): look for the native
+                // accessor all the way up the prototype chain. InputDeviceInfo
+                // does NOT declare label/kind/deviceId/groupId — they live on
+                // MediaDeviceInfo.prototype one level up — so the old
+                // baseProto-only lookup missed them and fell back to a plain
+                // makeNative() function: own `prototype`, constructible, and
+                // visible in ownKeys while a native accessor has only
+                // length,name and throws on construct.
+                let desc = baseProto && Object.getOwnPropertyDescriptor(baseProto, k);
+                if (!desc) {{
+                    let p = baseProto && Object.getPrototypeOf(baseProto);
+                    for (let i = 0; i < 50 && p && !desc; i++) {{
+                        desc = Object.getOwnPropertyDescriptor(p, k);
+                        p = Object.getPrototypeOf(p);
+                    }}
+                }}
                 const nativeGet = desc && desc.get;
                 const valueFor = function(object) {{
                     return typeof values[k] === 'function' ? values[k](object) : values[k];

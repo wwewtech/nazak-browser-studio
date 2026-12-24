@@ -1465,6 +1465,27 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     assert "__fbHash" in block
 
 
+def test_a131_native_accessor_targets_and_chain_lookup():
+    """A-131 (live, plain-Chrome control): the EventHandler accessors added
+    by A-122/A-123 were plain makeNative() functions — own `prototype`,
+    constructible, ownKeys length,name,prototype — while a native accessor
+    has only length,name and throws on construct. Also InputDeviceInfo's
+    label/kind/deviceId/groupId getters, natively on MediaDeviceInfo.prototype
+    one level up, fell through to the plain fallback for the same reason.
+    EventHandler accessors must Proxy the NATIVE pair and the values lookup
+    must walk the prototype chain."""
+    src = _generated_js()
+    helper = src[src.find("const __makeNativeLike") : src.find("// 0. Native Function")]
+    assert "nativeEvtGet" in helper and "nativeEvtSet" in helper
+    assert "const getter = new Proxy(nativeEvtGet" in helper
+    assert "const setter = new Proxy(nativeEvtSet" in helper
+    assert "__proxyTargets.set(getter, nativeEvtGet)" in helper
+    assert "let p = baseProto && Object.getPrototypeOf(baseProto);" in helper, (
+        "the value getter lookup must walk up the native chain (A-131)"
+    )
+    assert "A-131 (live" in helper
+
+
 def test_a130_connection_has_no_fabricated_type_member():
     """A-130 (live, plain-Chrome control): the shield's NetworkInformation
     layer carried a fabricated `type: 'unknown'` member while Chrome 158's
