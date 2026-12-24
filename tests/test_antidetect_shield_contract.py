@@ -258,6 +258,24 @@ def test_a124_utterance_voice_accepts_synthetic_voices():
     assert "voiceStore.delete(thisArg)" in block
 
 
+def test_a127_device_capabilities_and_tojson_match_native():
+    """A-127 (live, plain-Chrome control): InputDeviceInfo.getCapabilities()
+    threw TypeError (Illegal invocation) on the shield's synthetic receiver
+    (plain Chrome: an empty object before a grant, a full dictionary after
+    one), and MediaDeviceInfo.toJSON() serialised to an empty object instead
+    of the four native fields. Native methods must be proxied for our
+    instances, and the per-instance metadata kept in a WeakMap."""
+    src = _generated_js()
+    media = src[src.find("Media Devices Shield") : src.find("// 9b. Plugin Array")]
+    assert "nativeDeviceGetCaps" in media and "nativeDeviceToJSON" in media
+    assert "deviceGetCapsFn" in media and "deviceToJSONFn" in media
+    assert "__deviceMeta" in media and "new WeakMap()" in media
+    assert "if (!meta.unlocked) return {};" in media
+    assert "autoGainControl: [true, false]" in media
+    assert "resizeMode: ['none', 'crop-and-scale']" in media
+    assert "A-127 (live" in media
+
+
 def test_a125_media_devices_are_masked_until_granted():
     """A-125 (live, plain-Chrome control): the shield answered microphone and
     camera permissions as 'granted' while getUserMedia is NOT intercepted —
@@ -285,7 +303,8 @@ def test_a126_audiooutput_is_media_device_info():
     src = _generated_js()
     media = src[src.find("Media Devices Shield") : src.find("// 9b. Plugin Array")]
     assert "outputProto" in media
-    assert "d.kind === 'audioinput' || d.kind === 'videoinput' ? deviceProto : outputProto" in media
+    assert "const isInput = (d.kind === 'audioinput' || d.kind === 'videoinput');" in media
+    assert "isInput ? deviceProto : outputProto" in media
     assert "MediaDeviceInfo" in media
 
 

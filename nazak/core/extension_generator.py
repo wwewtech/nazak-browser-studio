@@ -1335,6 +1335,77 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 return (h >>> 0).toString(16).padStart(8, '0');
             }};
             const __fbSeed = {fp.canvas_noise_seed};
+            // A-127 (live, plain-Chrome control): InputDeviceInfo.prototype
+            // methods throw TypeError (Illegal invocation) on the synthetic
+            // layer receiver — getCapabilities() died while plain Chrome
+            // answered an empty object before a grant and a full MediaTrackCapabilities
+            // object after one; MediaDeviceInfo.toJSON() returned an empty object instead
+            // of the native four-field object. Wrap the NATIVE
+            // methods in Proxies (native toString/target shape kept) for our
+            // instances only; the metadata is per-instance.
+            const __deviceMeta = new WeakMap();
+            const nativeDeviceGetCaps = (typeof InputDeviceInfo !== 'undefined' && InputDeviceInfo.prototype
+                && InputDeviceInfo.prototype.getCapabilities) ? InputDeviceInfo.prototype.getCapabilities : null;
+            const nativeDeviceToJSON = (typeof MediaDeviceInfo !== 'undefined' && MediaDeviceInfo.prototype
+                && MediaDeviceInfo.prototype.toJSON) ? MediaDeviceInfo.prototype.toJSON
+                : ((typeof InputDeviceInfo !== 'undefined' && InputDeviceInfo.prototype && InputDeviceInfo.prototype.toJSON)
+                    ? InputDeviceInfo.prototype.toJSON : null);
+            const deviceGetCapsFn = nativeDeviceGetCaps ? new Proxy(nativeDeviceGetCaps, __stripProxyFromErrors({{
+                apply: function(target, thisArg, args) {{
+                    const meta = (thisArg && typeof thisArg === 'object') ? __deviceMeta.get(thisArg) : null;
+                    if (!meta) return __nativeCache.reflectApply(target, thisArg, args);
+                    // Plain Chrome: an empty object while no permission has been granted,
+                    // the real capability dictionaries after one.
+                    if (!meta.unlocked) return {{}};
+                    if (meta.kind === 'videoinput') {{
+                        return {{
+                            aspectRatio: {{ max: 4, min: 0.0005 }},
+                            deviceId: thisArg.deviceId,
+                            facingMode: [],
+                            frameRate: {{ max: 30, min: 1 }},
+                            groupId: thisArg.groupId,
+                            height: {{ max: 1080, min: 1 }},
+                            resizeMode: ['none', 'crop-and-scale'],
+                            width: {{ max: 1920, min: 1 }}
+                        }};
+                    }}
+                    return {{
+                        autoGainControl: [true, false],
+                        channelCount: {{ max: 2, min: 1 }},
+                        deviceId: thisArg.deviceId,
+                        echoCancellation: [true, false, 'remote-only', 'all'],
+                        groupId: thisArg.groupId,
+                        latency: {{ max: 0.01, min: 0 }},
+                        noiseSuppression: [true, false],
+                        sampleRate: {{ max: 48000, min: 44100 }},
+                        sampleSize: {{ max: 16, min: 16 }},
+                        voiceIsolation: [false]
+                    }};
+                }}
+            }})) : null;
+            const deviceToJSONFn = nativeDeviceToJSON ? new Proxy(nativeDeviceToJSON, __stripProxyFromErrors({{
+                apply: function(target, thisArg, args) {{
+                    const meta = (thisArg && typeof thisArg === 'object') ? __deviceMeta.get(thisArg) : null;
+                    if (!meta) return __nativeCache.reflectApply(target, thisArg, args);
+                    // A-127: the native toJSON returns the four device fields;
+                    // `return this` serialised to an empty object (the values live on the
+                    // layer, not as own enumerable props).
+                    return {{
+                        deviceId: thisArg.deviceId,
+                        kind: thisArg.kind,
+                        label: thisArg.label,
+                        groupId: thisArg.groupId
+                    }};
+                }}
+            }})) : null;
+            if (deviceGetCapsFn && nativeDeviceGetCaps) {{
+                __proxyTargets.set(deviceGetCapsFn, nativeDeviceGetCaps);
+                __redirectToString(deviceGetCapsFn, nativeDeviceGetCaps);
+            }}
+            if (deviceToJSONFn && nativeDeviceToJSON) {{
+                __proxyTargets.set(deviceToJSONFn, nativeDeviceToJSON);
+                __redirectToString(deviceToJSONFn, nativeDeviceToJSON);
+            }}
             const buildDevice = function(d, i, unlocked) {{
                 // Hunt A-26: the values live on a prototype layer, so the
                 // instance itself carries no own properties (like the native
@@ -1348,7 +1419,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 // disagreed with a fully labelled device list. Mask the
                 // identifying fields while the native permission is not
                 // granted; the profile values appear once it is.
-                return __makeNativeLike(d.kind === 'audioinput' || d.kind === 'videoinput' ? deviceProto : outputProto, unlocked ? {{
+                const isInput = (d.kind === 'audioinput' || d.kind === 'videoinput');
+                const extra = {{}};
+                if (deviceToJSONFn) extra.toJSON = deviceToJSONFn;
+                if (isInput && deviceGetCapsFn) extra.getCapabilities = deviceGetCapsFn;
+                const dev = __makeNativeLike(isInput ? deviceProto : outputProto, unlocked ? {{
                     deviceId: d.device_id || (__fbHash(__fbSeed + ':dev:' + i) + __fbHash(__fbSeed + ':dev2:' + i)),
                     kind: d.kind,
                     label: d.label,
@@ -1358,9 +1433,9 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     kind: d.kind,
                     label: '',
                     groupId: ''
-                }}, {{
-                    toJSON: function() {{ return this; }}
-                }});
+                }}, extra);
+                try {{ __deviceMeta.set(dev, {{ kind: d.kind, unlocked: unlocked }}); }} catch(e) {{}}
+                return dev;
             }};
             // Class 2 fix: a Proxy over the NATIVE enumerateDevices.
             __replaceWithProxy(mdHost, 'enumerateDevices', {{
