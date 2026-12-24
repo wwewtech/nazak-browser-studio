@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-119
+## Unreleased — A-112…A-121
 
-Suite: **1180 passed, 6 deselected** (1186 collected).
+Suite: **1181 passed, 6 deselected** (1187 collected).
+
+- **A-121 (P1) — EventTarget methods work on shield objects.** The objects built by `__makeNativeLike` that are EventTargets in Chrome (NetworkInformation, PermissionStatus, BatteryManager) had no EventTarget internal slots — `addEventListener` / `removeEventListener` / `dispatchEvent` threw TypeError while plain Chrome answered normally, and a `change` event a detector dispatches could never fire. `__makeNativeLike` now constructs such an instance from a real `EventTarget` and swaps its prototype to the value layer (internal slots kept, values on the layer, zero own properties, `instanceof`/`toString` correct).
 
 - **A-119 (P2) — `PermissionStatus.onchange` no longer throws.** Reading `onchange` on the shield-made PermissionStatus threw TypeError (Illegal invocation) — the EventHandler accessor rejects the synthetic receiver — while plain Chrome returns null. Shadowed with a null data property on the layer (same class of fix as A-98 for `NetworkInformation.onchange`).
 
