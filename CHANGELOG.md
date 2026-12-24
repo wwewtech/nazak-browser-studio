@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-131
+## Unreleased — A-112…A-132
 
-Suite: **1191 passed, 6 deselected** (1197 collected).
+Suite: **1192 passed, 6 deselected** (1198 collected).
+
+- **A-132 (P2) — geolocation timestamp is frozen per position.** A native `GeolocationPosition`'s `timestamp` is ONE value fixed when the position is created; the shield's `timestamp: function() { return Date.now(); }` returned a new value on every read (measured: three reads over ~1 s differed by 1011 ms — a page that compares `p.timestamp` before/after sees a position that mutates). Frozen at construction; a fresh timestamp per position is preserved (A-63).
 
 - **A-131 (P2) — native accessor targets and prototype-chain lookup.** The EventHandler accessors added by A-122/A-123 were plain `makeNative()` functions: they still carried own `prototype`, were constructible and showed ownKeys `length,name,prototype`, while a native accessor has only `length,name` and throws on construct (the A-50 class of tell). They now Proxy the native accessor pair. The values lookup in `__makeNativeLike` also missed native accessors declared one prototype level up — `InputDeviceInfo`'s `label`/`kind`/`deviceId`/`groupId` live on `MediaDeviceInfo.prototype` — so they fell through to the same plain fallback; the lookup now walks the prototype chain. A full scan of every shield object for non-native accessor/method shapes now returns 0 (plain Chrome baseline 0).
 
