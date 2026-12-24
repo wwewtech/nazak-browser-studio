@@ -258,6 +258,37 @@ def test_a124_utterance_voice_accepts_synthetic_voices():
     assert "voiceStore.delete(thisArg)" in block
 
 
+def test_a125_media_devices_are_masked_until_granted():
+    """A-125 (live, plain-Chrome control): the shield answered microphone and
+    camera permissions as 'granted' while getUserMedia is NOT intercepted —
+    a fresh plain Chrome answers 'prompt' and masks enumerateDevices'
+    label/deviceId/groupId until the permission is granted. Permissions must
+    pass through for mic/camera, and the device fields must be masked until
+    the native enumerateDevices shows them."""
+    src = _generated_js()
+    perm = src[src.find("// 19. Permissions") :][:3000]
+    assert "name === 'microphone'" not in perm and "name === 'camera'" not in perm, (
+        "microphone/camera must pass through to the native permission query (A-125)"
+    )
+    assert "A-125 (live" in perm
+    media = src[src.find("Media Devices Shield") : src.find("// 9b. Plugin Array")]
+    assert "unlocked" in media and "nd.label || nd.deviceId" in media, (
+        "device labels must be masked until the native permission reveals them (A-125)"
+    )
+    assert "label: ''," in media and "deviceId: ''," in media
+
+
+def test_a126_audiooutput_is_media_device_info():
+    """A-126 (live, plain-Chrome control): only INPUT devices are
+    InputDeviceInfo; audiooutput is a plain MediaDeviceInfo without
+    getCapabilities. The shield built InputDeviceInfo for every kind."""
+    src = _generated_js()
+    media = src[src.find("Media Devices Shield") : src.find("// 9b. Plugin Array")]
+    assert "outputProto" in media
+    assert "d.kind === 'audioinput' || d.kind === 'videoinput' ? deviceProto : outputProto" in media
+    assert "MediaDeviceInfo" in media
+
+
 def test_a123_battery_eventhandler_attributes_are_accessors():
     """A-123 (live, plain-Chrome control): BatteryManager's four EventHandler
     attributes threw TypeError on read AND write (Illegal invocation) while
@@ -1394,7 +1425,7 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     on every profile lacking stored ids. Fallbacks must be derived from
     the profile seed (stable per profile, distinct across profiles)."""
     src = _generated_js()
-    block = src[src.find("Media Devices Shield") :][:2600]
+    block = src[src.find("Media Devices Shield") :][:3600]
     assert '"dev_" +' not in block and '"grp_" +' not in block
     assert "__fbHash" in block
 

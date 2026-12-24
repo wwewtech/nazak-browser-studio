@@ -1313,6 +1313,14 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             const deviceProto = (typeof InputDeviceInfo !== 'undefined' && InputDeviceInfo.prototype)
                 ? InputDeviceInfo.prototype
                 : Object.prototype;
+            // A-126 (live, plain-Chrome control): only INPUT devices are
+            // InputDeviceInfo — an audiooutput is a plain MediaDeviceInfo
+            // (plain Chrome: audioinput=InputDeviceInfo getCapabilities
+            // function, audiooutput=MediaDeviceInfo getCapabilities
+            // undefined). The shield built InputDeviceInfo for every kind.
+            const outputProto = (typeof MediaDeviceInfo !== 'undefined' && MediaDeviceInfo.prototype)
+                ? MediaDeviceInfo.prototype
+                : deviceProto;
             // A-88: legacy profiles without stored ids used to fall back to
             // 'dev_0'/'grp_0' — grep-able farm constants. Derive stable
             // pseudo-random ids from the profile seed instead (same device,
@@ -1327,15 +1335,29 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 return (h >>> 0).toString(16).padStart(8, '0');
             }};
             const __fbSeed = {fp.canvas_noise_seed};
-            const buildDevice = function(d, i) {{
+            const buildDevice = function(d, i, unlocked) {{
                 // Hunt A-26: the values live on a prototype layer, so the
                 // instance itself carries no own properties (like the native
                 // InputDeviceInfo).
-                return __makeNativeLike(deviceProto, {{
+                // A-125 (live, plain-Chrome control): a fresh profile's
+                // enumerateDevices() exposes the device KINDS but leaves
+                // label, deviceId and groupId empty until microphone/camera
+                // permission is granted (plain Chrome: label=N id=N grp=N,
+                // then all Y after a grant). The shield always returned the
+                // profile labels, so permissions.query()='prompt' would have
+                // disagreed with a fully labelled device list. Mask the
+                // identifying fields while the native permission is not
+                // granted; the profile values appear once it is.
+                return __makeNativeLike(d.kind === 'audioinput' || d.kind === 'videoinput' ? deviceProto : outputProto, unlocked ? {{
                     deviceId: d.device_id || (__fbHash(__fbSeed + ':dev:' + i) + __fbHash(__fbSeed + ':dev2:' + i)),
                     kind: d.kind,
                     label: d.label,
                     groupId: d.group_id || (__fbHash(__fbSeed + ':grp:' + i) + __fbHash(__fbSeed + ':grp2:' + i))
+                }} : {{
+                    deviceId: '',
+                    kind: d.kind,
+                    label: '',
+                    groupId: ''
                 }}, {{
                     toJSON: function() {{ return this; }}
                 }});
@@ -1343,7 +1365,18 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             // Class 2 fix: a Proxy over the NATIVE enumerateDevices.
             __replaceWithProxy(mdHost, 'enumerateDevices', {{
                 apply: function(target, thisArg, args) {{
-                    return Promise.resolve(spoofedDevices.map(buildDevice));
+                    return __nativeCache.reflectApply(target, thisArg, args).then(function(nativeDevs) {{
+                        // A-125: native Chrome reveals labels only when the
+                        // permission is granted — read that off the native
+                        // answer instead of guessing.
+                        let unlocked = false;
+                        try {{
+                            unlocked = Array.prototype.some.call(nativeDevs, function(nd) {{
+                                return nd && (nd.label || nd.deviceId);
+                            }});
+                        }} catch(e) {{}}
+                        return spoofedDevices.map(function(d, i) {{ return buildDevice(d, i, unlocked); }});
+                    }});
                 }}
             }});
         }}
@@ -3035,17 +3068,22 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     // The shield spoofs geolocation and enumerates media devices, so the
     // permission answers must AGREE with those surfaces — the classic
     // fingerprint-suite check compares permissions.query() against
-    // Notification.permission and the spoofed callbacks. Defaults: the
-    // shield grants what it spoofs (geolocation/microphone/camera) and
-    // reports notifications as 'default' with Notification.permission
-    // mirroring it; everything else passes through to the native query.
+    // Notification.permission and the spoofed callbacks. The shield grants
+    // what it actually fakes (geolocation) and reports notifications as
+    // 'default' with Notification.permission mirroring it; everything else,
+    // including microphone/camera, passes through to the native query.
+    // A-125 (live, plain-Chrome control): microphone/camera used to be
+    // answered 'granted' unconditionally while getUserMedia is NOT
+    // intercepted — a page that checked the permission and then asked for a
+    // stream saw 'granted' with a request that never settles (plain Chrome
+    // on a fresh profile: 'prompt'). Passing through keeps query() and
+    // enumerateDevices() (masked until the native grant) coherent.
     // A-91: navigator.permissions exists in Workers — the DOM gate made
     // worker query() report host 'prompt' while main said 'granted'.
     try {{
         const __permGeoConf = {geo_json};
         const __permStateFor = function(name) {{
             if (name === 'geolocation') return (__permGeoConf.latitude || __permGeoConf.longitude) ? 'granted' : null;
-            if (name === 'microphone' || name === 'camera') return 'granted';
             // A-118 (live): PermissionState only allows granted/denied/prompt.
             // 'default' is Notification.permission's value, not a permission
             // query state — returning it was an impossible enum a detector
