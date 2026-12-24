@@ -68,7 +68,7 @@ identity. Below is what is spoofed and the class of detector it answers.
 |---|---|---|
 | WebGL vendor/renderer | Profile GPU (via the `WEBGL_debug_renderer_info` semantics: `null` until the extension is requested — like the real browser) | WebGL **and** WebGL2 (different prototypes — both hooked) |
 | ~25 WebGL limits | Coherent desktop-GPU values, correct **types** (e.g. aliased ranges are `Float32Array` pairs) | |
-| WebGPU `adapter.info` | Profile vendor/architecture, native `GPUAdapterInfo` shape | Chrome 158's `GPUAdapterInfo` has **no** `toJSON` (`JSON.stringify(info)` is `{}`); `isFallbackAdapter`/`subgroupMaxSize`/`subgroupMinSize` read `false`/`32`/`8` like plain Chrome (A-129) |
+| WebGPU `adapter.info` | Profile vendor/architecture, native `GPUAdapterInfo` shape | Chrome 158's `GPUAdapterInfo` has **no** `toJSON` (`JSON.stringify(info)` is `{}`); `isFallbackAdapter`/`subgroupMaxSize`/`subgroupMinSize` read `false`/`32`/`8` like plain Chrome (A-129). `info` is a getter on `GPUAdapter.prototype` (no own adapter properties) and the same object per adapter, a fresh one per adapter (A-133) |
 | Canvas 2D & OffscreenCanvas | Deterministic noise derived from **content + profile seed** | Same content ⇒ same hash on every read (a real browser's property); different profiles hash differently. Main and OffscreenCanvas produce the **same** image |
 | WebAudio / OfflineAudioContext | Per-call phase noise; `sampleRate`/`baseLatency` pinned | |
 
