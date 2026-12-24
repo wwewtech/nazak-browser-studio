@@ -2,15 +2,13 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-116
+## Unreleased — A-112…A-117
 
-Suite: **1177 passed, 6 deselected** (1183 collected).
+Suite: **1178 passed, 6 deselected** (1184 collected).
 
-- **A-112 (P1) — width/height media queries follow the spoofed inner size.** `matchMedia('(min-width: Npx)')` answered for the REAL viewport while `innerWidth` reported the spoofed value (live: `innerWidth` 1429 vs `min-width: 1429px` false). The matchMedia hook now evaluates min/max/exact width/height features against the spoofed inner metrics shared from section 5 (`__nseInnerMetrics`, IIFE-scoped — no own-property tell).
-- **A-113 (P1) — layout viewport follows the spoofed inner size.** `documentElement.clientWidth/clientHeight` stayed REAL while `innerWidth/innerHeight` were spoofed (live: 1562 vs 1429; plain Chrome keeps them equal). `Element.clientWidth/Height` now answer the spoofed inner size for `documentElement`/`body` and pass through for every other element.
+- **A-117 (P1, root fix) — the real window is the viewport.** A-112…A-115 had been papering over one root split: JS inner/outer/screenX were spoofed by a formula while the layout viewport stayed the host window's, so the CSS world (media queries, `100vw`, `clientWidth`, hit-testing) never saw the JS numbers. Live probe: JS `matchMedia(min-width)` true up to 1300 while CSS `@media` was true up to 1500. No JS hook can reach CSS media evaluation, so the per-surface hooks are removed and the launcher now sizes the **real** window to 86% of the profile's available area (`window_geometry.py`, shared Python formula), keeping it inside the spoofed screen. Live verification after the fix: `cssJsGaps: []`, `innerWidth == documentElement.clientWidth == 100vw == visualViewport` = 1308, `matchMedia(min-width: N)` true / `N+1` false, hit-test outside the viewport → null. `navigator.userAgent`-level surfaces unchanged; screen size/avail/colour depth/DPR stay spoofed.
+- **A-112…A-115 (superseded by A-117).** The JS hooks for width/height media queries, `Element.clientWidth/Height`, hit-testing and document geometry were removed; their contract tests now pin the new native invariant.
 - **A-116 (P2) — `resolution` media features follow the spoofed DPR.** The matchMedia hook only knew `*device-pixel-ratio`; the equivalent `resolution`/`min-resolution`/`max-resolution` features (dppx/dpi/dpcm) answered the HOST density (live: spoofed-DPR-1 profile on a 2x host reported `(min-resolution: 2dppx)` true). All three units are now evaluated against the profile DPR.
-- **A-115 (P2) — document geometry matches the spoofed inner size.** After A-113 the client size was spoofed, but `documentElement.getBoundingClientRect()`/`scrollWidth`/`scrollHeight`/`offsetWidth`/`offsetHeight` still reported the REAL layout (live: 1562x962 vs fake inner 1635x878). All document/body metrics and the root rect now answer the spoofed inner size; `offsetWidth/Height` are patched on `HTMLElement.prototype` (measured: absent on `Element.prototype`).
-- **A-114 (P2) — hit-testing respects the spoofed viewport.** `elementFromPoint(innerWidth+50, 10)` returned BODY while plain Chrome returns null (the layout area stayed wider than the spoofed inner rect; `elementsFromPoint` 2 vs 0). Coordinates outside the spoofed inner rect now answer null / empty list; inside coordinates pass through to the native methods.
 
 ## v1.15.7 — Post-Release Audit Rounds A-94…A-111 (2026-12-23)
 
