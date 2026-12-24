@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-130
+## Unreleased — A-112…A-131
 
-Suite: **1190 passed, 6 deselected** (1196 collected).
+Suite: **1191 passed, 6 deselected** (1197 collected).
+
+- **A-131 (P2) — native accessor targets and prototype-chain lookup.** The EventHandler accessors added by A-122/A-123 were plain `makeNative()` functions: they still carried own `prototype`, were constructible and showed ownKeys `length,name,prototype`, while a native accessor has only `length,name` and throws on construct (the A-50 class of tell). They now Proxy the native accessor pair. The values lookup in `__makeNativeLike` also missed native accessors declared one prototype level up — `InputDeviceInfo`'s `label`/`kind`/`deviceId`/`groupId` live on `MediaDeviceInfo.prototype` — so they fell through to the same plain fallback; the lookup now walks the prototype chain. A full scan of every shield object for non-native accessor/method shapes now returns 0 (plain Chrome baseline 0).
 
 - **A-130 (P2) — no fabricated `NetworkInformation.type`.** A prototype-layer differential against native `NetworkInformation.prototype` showed the shield's `navigator.connection` carried a `type: 'unknown'` member that Chrome 158 does not have (`'type' in conn` is false in plain Chrome; measured). Every other spoofed interface matched the native member list exactly. `type` is removed; `effectiveType`/`rtt`/`downlink`/`saveData` unchanged.
 
