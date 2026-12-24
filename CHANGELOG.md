@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-127
+## Unreleased — A-112…A-128
 
-Suite: **1187 passed, 6 deselected** (1193 collected).
+Suite: **1188 passed, 6 deselected** (1194 collected).
+
+- **A-128 (P2) — geolocation `toJSON` matches native.** `GeolocationPosition`/`GeolocationCoordinates` carry a native `toJSON()`; on the shield's synthetic layer receiver it threw TypeError (Illegal invocation) and `JSON.stringify(position)` died with it. The native methods are now proxied for our instances (WeakMap metadata), serialising in IDL field order: `latitude, longitude, altitude, accuracy, altitudeAccuracy, heading, speed` and `{coords, timestamp}`.
 
 - **A-127 (P2) — device capabilities and `toJSON` match native.** `InputDeviceInfo.getCapabilities()` threw TypeError (Illegal invocation) on the shield's synthetic receiver (plain Chrome returns `{}` before a grant and a full capability dictionary after one), and `MediaDeviceInfo.toJSON()` serialised to an empty object instead of the four native fields. Both native methods are now proxied for our instances (per-instance metadata in a WeakMap), with capabilities returned in the plain-Chrome shape before/after the native grant.
 
