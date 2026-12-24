@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-123
+## Unreleased — A-112…A-124
 
-Suite: **1183 passed, 6 deselected** (1189 collected).
+Suite: **1184 passed, 6 deselected** (1190 collected).
+
+- **A-124 (P2) — `utterance.voice` accepts the profile's voices.** Assigning a spoofed `SpeechSynthesisVoice` to `utterance.voice` threw TypeError — the native setter validates the internal voice slot and a synthetic layer has none (plain Chrome accepts it, `u.voice === voice` true). Our voices are now tracked in a set and the assignment is kept in a WeakMap while real voices (if any) still go through the native setter.
 
 - **A-123 (P2) — BatteryManager EventHandler attributes.** Its four EventHandler attributes (`onchargingchange`, `onchargingtimechange`, `ondischargingtimechange`, `onlevelchange`) threw TypeError on both read and write while plain Chrome reads null and fires an assigned handler on dispatch; they now use A-122's EventHandler accessor branch.
 
