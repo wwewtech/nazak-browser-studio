@@ -1289,6 +1289,40 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     subgroupMinSize: 8
                 }});
             }};
+            // A-133 (live, plain-Chrome control): the old code defined `info`
+            // as an OWN property on every adapter — plain Chrome's adapter
+            // has NO own properties (`info` is a getter on
+            // GPUAdapter.prototype), a one-line A-14 tell. And `a.info ===
+            // a.info` was false while plain Chrome returns the SAME object
+            // per adapter (false across two adapters). Patch the prototype
+            // once and cache the layer per adapter in a WeakMap.
+            const __gpuInfoByAdapter = new WeakMap();
+            if (typeof GPUAdapter !== 'undefined' && GPUAdapter.prototype) {{
+                try {{
+                    const infoDesc = Object.getOwnPropertyDescriptor(GPUAdapter.prototype, 'info');
+                    if (infoDesc && infoDesc.get) {{
+                        const nativeInfoGet = infoDesc.get;
+                        const infoGetter = new Proxy(nativeInfoGet, __stripProxyFromErrors({{
+                            apply: function(target, thisArg, args) {{
+                                const nativeInfo = __nativeCache.reflectApply(target, thisArg, args);
+                                if (!nativeInfo) return nativeInfo;
+                                let layer = __gpuInfoByAdapter.get(thisArg);
+                                if (!layer) {{
+                                    layer = buildGpuInfo();
+                                    __gpuInfoByAdapter.set(thisArg, layer);
+                                }}
+                                return layer;
+                            }}
+                        }}));
+                        __proxyTargets.set(infoGetter, nativeInfoGet);
+                        __redirectToString(infoGetter, nativeInfoGet);
+                        Object.defineProperty(GPUAdapter.prototype, 'info', {{
+                            get: infoGetter, configurable: true,
+                            enumerable: infoDesc.enumerable
+                        }});
+                    }}
+                }} catch(e) {{}}
+            }}
             // Hunt A-14: the override lives on GPU.prototype — a real Chrome
             // keeps requestAdapter there and the navigator.gpu INSTANCE has
             // no own properties (an own property there is a one-line tell).
@@ -1307,25 +1341,6 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                                 }}
                             }});
                         }}
-                        try {{
-                            const infoDesc = Object.getOwnPropertyDescriptor(
-                                Object.getPrototypeOf(adapter), 'info');
-                            if (infoDesc && infoDesc.get) {{
-                                const nativeInfoGet = infoDesc.get;
-                                const infoGetter = new Proxy(nativeInfoGet, __stripProxyFromErrors({{
-                                    apply: function(target, thisArg, args) {{
-                                        __nativeCache.reflectApply(target, thisArg, args);
-                                        return buildGpuInfo();
-                                    }}
-                                }}));
-                                __proxyTargets.set(infoGetter, nativeInfoGet);
-                                __redirectToString(infoGetter, nativeInfoGet);
-                                Object.defineProperty(adapter, 'info', {{
-                                    get: infoGetter, configurable: true,
-                                    enumerable: infoDesc.enumerable
-                                }});
-                            }}
-                        }} catch(e) {{}}
                         return adapter;
                     }});
                 }}

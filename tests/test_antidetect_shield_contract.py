@@ -1465,6 +1465,21 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     assert "__fbHash" in block
 
 
+def test_a133_adapter_info_lives_on_the_prototype_and_is_stable():
+    """A-133 (live, plain-Chrome control): plain Chrome's GPUAdapter has NO
+    own properties (`info` is a getter on GPUAdapter.prototype) and
+    `a.info === a.info` is true, false across two adapters. The shield
+    defined `info` as an OWN property on every adapter (the A-14 tell) and
+    built a fresh info object on every read. The hook must live on
+    GPUAdapter.prototype and cache the layer per adapter."""
+    src = _generated_js()
+    block = src[src.find("// 8. WebGPU Hardware Emulation") : src.find("// 9. Media Devices Shield")]
+    assert "Object.defineProperty(adapter, 'info'" not in block, "adapter.info must not be an own property (A-133)"
+    assert "Object.defineProperty(GPUAdapter.prototype, 'info'" in block
+    assert "__gpuInfoByAdapter" in block and "new WeakMap()" in block
+    assert "A-133 (live" in block
+
+
 def test_a132_geolocation_timestamp_is_frozen_per_position():
     """A-132 (live, plain-Chrome control): a native GeolocationPosition's
     timestamp is ONE value fixed when the position is created — the shield's
