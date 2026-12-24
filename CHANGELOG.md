@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-126
+## Unreleased — A-112…A-127
 
-Suite: **1186 passed, 6 deselected** (1192 collected).
+Suite: **1187 passed, 6 deselected** (1193 collected).
+
+- **A-127 (P2) — device capabilities and `toJSON` match native.** `InputDeviceInfo.getCapabilities()` threw TypeError (Illegal invocation) on the shield's synthetic receiver (plain Chrome returns `{}` before a grant and a full capability dictionary after one), and `MediaDeviceInfo.toJSON()` serialised to an empty object instead of the four native fields. Both native methods are now proxied for our instances (per-instance metadata in a WeakMap), with capabilities returned in the plain-Chrome shape before/after the native grant.
 
 - **A-125 (P1) — media permissions and device labels are coherent.** `permissions.query()` answered microphone/camera `granted` while `getUserMedia` is not intercepted, and `enumerateDevices()` exposed the profile labels — a fresh plain Chrome answers `prompt` and masks label/deviceId/groupId until the permission is granted (measured before/after a CDP grant). Mic/camera now pass through to the native query, and device fields are masked until the native `enumerateDevices()` shows a label/deviceId, then the profile values appear.
 - **A-126 (P2) — audiooutput is a MediaDeviceInfo.** Only input devices are `InputDeviceInfo` (`getCapabilities`); plain Chrome returns a plain `MediaDeviceInfo` for audiooutput. The shield built `InputDeviceInfo` for every kind.
