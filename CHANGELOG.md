@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-128
+## Unreleased — A-112…A-129
 
-Suite: **1188 passed, 6 deselected** (1194 collected).
+Suite: **1189 passed, 6 deselected** (1195 collected).
+
+- **A-129 (P2) — GPUAdapterInfo has no `toJSON`, pulls its missing native getters.** Plain Chrome 158's `GPUAdapterInfo` has NO `toJSON` (`toJSON` undefined, `JSON.stringify(info)` is `{}`). A-89 had added a plain-JS `toJSON` — stringify then leaked four fields and the function's non-native `toString` was a giveaway (measured PLAINJS vs native). It is removed. Its other prototype getters (`isFallbackAdapter`, `subgroupMaxSize`, `subgroupMinSize`) threw TypeError (Illegal invocation) on our layer while plain Chrome returns `false` / `32` / `8`; the layer now carries those values. Supersedes A-89's toJSON half.
 
 - **A-128 (P2) — geolocation `toJSON` matches native.** `GeolocationPosition`/`GeolocationCoordinates` carry a native `toJSON()`; on the shield's synthetic layer receiver it threw TypeError (Illegal invocation) and `JSON.stringify(position)` died with it. The native methods are now proxied for our instances (WeakMap metadata), serialising in IDL field order: `latitude, longitude, altitude, accuracy, altitudeAccuracy, heading, speed` and `{coords, timestamp}`.
 
