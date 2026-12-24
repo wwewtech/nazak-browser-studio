@@ -1465,16 +1465,29 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     assert "__fbHash" in block
 
 
-def test_a89_gpu_adapter_info_serialises_like_native():
-    """A-89 (live): GPUAdapterInfo.toJSON() threw TypeError on our layer
-    (the helper silently ignored its third argument). The helper must
-    install extraProps verbatim; vendor/architecture derive from the
-    profile GPU preset."""
+def test_a129_gpu_adapter_info_has_no_tojson():
+    """A-129 (live, plain-Chrome control): Chrome 158's GPUAdapterInfo has NO
+    toJSON — plain: `toJSON` undefined and JSON.stringify(info) is `{}`.
+    A-89 had added a plain-JS toJSON (stringify leaked four fields and
+    toString gave away a non-native function). Its other prototype getters
+    (isFallbackAdapter/subgroupMaxSize/subgroupMinSize) threw Illegal
+    invocation on our layer and now carry native-shaped values."""
     src = _generated_js()
-    helper = src[src.find("const __makeNativeLike") :][:1800]
-    assert "extraProps" in helper
     gpu_block = src[src.find("const buildGpuInfo") :][:1400]
-    assert "toJSON: function()" in gpu_block
+    assert "toJSON: function()" not in gpu_block, "GPUAdapterInfo has no toJSON in Chrome (A-129)"
+    assert "isFallbackAdapter: false" in gpu_block
+    assert "subgroupMaxSize: 32" in gpu_block
+    assert "subgroupMinSize: 8" in gpu_block
+
+
+def test_a89_gpu_adapter_info_serialises_like_native():
+    """A-89 (superseded by A-129): the helper must still install extraProps
+    verbatim (used by the device/geolocation toJSON proxies and toJSON-like
+    extras); vendor/architecture come from the profile GPU preset."""
+    src = _generated_js()
+    helper = src[src.find("const __makeNativeLike") : src.find("// 0. Native Function")]
+    assert "extraProps" in helper
+    assert "nativeExtraDesc" in helper, "EventHandler extraProps branch must stay (A-122)"
 
 
 def test_a87_bitmap_path_shares_the_single_noise_application():

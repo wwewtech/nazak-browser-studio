@@ -1231,20 +1231,19 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     vendor: {webgpu_vendor_json},
                     architecture: {webgpu_arch_json},
                     device: {webgl_renderer_json},
-                    description: {webgl_renderer_json}
-                }}, {{
-                    // A-89 (live): native GPUAdapterInfo.toJSON() serialises
-                    // the info; our layer inherited the prototype method but
-                    // it threw on the synthetic receiver. Provide the
-                    // serialisation explicitly on the layer.
-                    toJSON: function() {{
-                        return {{
-                            vendor: {webgpu_vendor_json},
-                            architecture: {webgpu_arch_json},
-                            device: {webgl_renderer_json},
-                            description: {webgl_renderer_json}
-                        }};
-                    }}
+                    description: {webgl_renderer_json},
+                    // A-129 (live, plain-Chrome control): Chrome 158's
+                    // GPUAdapterInfo has NO toJSON (plain: toJSON undefined,
+                    // JSON.stringify(info) returns an empty object) — A-89
+                    // installed a plain-JS toJSON that made stringify leak
+                    // four fields and failed toString shape checks. Removing
+                    // it restores the native behaviour. The prototype's other
+                    // getters (isFallbackAdapter, subgroupMaxSize,
+                    // subgroupMinSize) threw Illegal invocation on our layer
+                    // and now get native-proxied values.
+                    isFallbackAdapter: false,
+                    subgroupMaxSize: 32,
+                    subgroupMinSize: 8
                 }});
             }};
             // Hunt A-14: the override lives on GPU.prototype — a real Chrome
