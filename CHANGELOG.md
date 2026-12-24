@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-122
+## Unreleased — A-112…A-123
 
-Suite: **1182 passed, 6 deselected** (1188 collected).
+Suite: **1183 passed, 6 deselected** (1189 collected).
+
+- **A-123 (P2) — BatteryManager EventHandler attributes.** Its four EventHandler attributes (`onchargingchange`, `onchargingtimechange`, `ondischargingtimechange`, `onlevelchange`) threw TypeError on both read and write while plain Chrome reads null and fires an assigned handler on dispatch; they now use A-122's EventHandler accessor branch.
 
 - **A-122 (P2) — EventHandler attributes stay accessors.** After A-121, assigning `conn.onchange = fn` created an OWN property on the layer instead of using an EventHandler accessor, and the handler never fired on `dispatchEvent` (plain Chrome: no own props, handler invoked). `__makeNativeLike` now turns an EventHandler attribute passed as null into a get/set accessor that bridges to `addEventListener`/`removeEventListener`.
 
