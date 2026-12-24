@@ -107,6 +107,11 @@ Measured Web API hooks use a **Proxy over the native function** rather than a pl
   is required (Client Hints and Plugin collection length/refresh). Ordinary prototype hooks
   invoke the native getter on the actual receiver; synthetic value getters use WeakMap-backed
   values and retain native accessor shape. Wrong-receiver behavior is covered by live probes;
+  native accessor targets are located by walking the whole native prototype chain — an
+  `InputDeviceInfo`'s `label`/`kind`/`deviceId`/`groupId` live on `MediaDeviceInfo.prototype`
+  one level up. EventHandler attributes (`onchange`, battery handlers) Proxy the native
+  get/set pair, so they keep only `length,name` and throw on construct like the originals
+  (A-131);
 - the function's shape (own keys, extendability, `toString()`) stays that of the real
   native — a proxied API answers `toString()` with the **exact original signature**;
 - our own frames are spliced out of error stacks; the deeper capture needed for
