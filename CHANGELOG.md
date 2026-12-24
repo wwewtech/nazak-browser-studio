@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-118
+## Unreleased — A-112…A-119
 
-Suite: **1179 passed, 6 deselected** (1185 collected).
+Suite: **1180 passed, 6 deselected** (1186 collected).
+
+- **A-119 (P2) — `PermissionStatus.onchange` no longer throws.** Reading `onchange` on the shield-made PermissionStatus threw TypeError (Illegal invocation) — the EventHandler accessor rejects the synthetic receiver — while plain Chrome returns null. Shadowed with a null data property on the layer (same class of fix as A-98 for `NetworkInformation.onchange`).
 
 - **A-118 (P2) — notification permission state is a valid enum.** `permissions.query({name: 'notifications'}).state` returned `'default'` — not a valid PermissionState (only `granted`/`denied`/`prompt`; `'default'` is `Notification.permission`'s value). Live plain-Chrome control answered `'prompt'`; the shield now does too, while `Notification.permission` keeps the legally-correct `'default'`.
 
