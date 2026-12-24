@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-117
+## Unreleased — A-112…A-118
 
-Suite: **1178 passed, 6 deselected** (1184 collected).
+Suite: **1179 passed, 6 deselected** (1185 collected).
+
+- **A-118 (P2) — notification permission state is a valid enum.** `permissions.query({name: 'notifications'}).state` returned `'default'` — not a valid PermissionState (only `granted`/`denied`/`prompt`; `'default'` is `Notification.permission`'s value). Live plain-Chrome control answered `'prompt'`; the shield now does too, while `Notification.permission` keeps the legally-correct `'default'`.
 
 - **A-117 (P1, root fix) — the real window is the viewport.** A-112…A-115 had been papering over one root split: JS inner/outer/screenX were spoofed by a formula while the layout viewport stayed the host window's, so the CSS world (media queries, `100vw`, `clientWidth`, hit-testing) never saw the JS numbers. Live probe: JS `matchMedia(min-width)` true up to 1300 while CSS `@media` was true up to 1500. No JS hook can reach CSS media evaluation, so the per-surface hooks are removed and the launcher now sizes the **real** window to 86% of the profile's available area (`window_geometry.py`, shared Python formula), keeping it inside the spoofed screen. Live verification after the fix: `cssJsGaps: []`, `innerWidth == documentElement.clientWidth == 100vw == visualViewport` = 1308, `matchMedia(min-width: N)` true / `N+1` false, hit-test outside the viewport → null. `navigator.userAgent`-level surfaces unchanged; screen size/avail/colour depth/DPR stay spoofed.
 - **A-112…A-115 (superseded by A-117).** The JS hooks for width/height media queries, `Element.clientWidth/Height`, hit-testing and document geometry were removed; their contract tests now pin the new native invariant.
