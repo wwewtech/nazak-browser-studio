@@ -25,6 +25,7 @@ from ..models.proxy import ProxyConfig, ProxyType
 from .cdp_injector import InjectorHandle, build_runtime_user_agent, start_stealth_injector
 from .extension_generator import generate_profile_extension
 from .local_proxy import AuthForwardProxy
+from .window_geometry import window_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -243,6 +244,26 @@ class BrowserLauncher:
             except Exception:
                 pass
 
+    def _window_size(self, fp) -> str:
+        """Real window size for the profile (A-117).
+
+        The shield no longer spoofs inner/outer geometry in JS — the real
+        window IS the viewport, so CSS media queries, 100vw, clientWidth and
+        hit-testing agree natively. The window is 86% of the profile's
+        available area and stays inside the spoofed screen (see
+        window_geometry.py for the shared formula).
+        """
+        try:
+            geo = window_geometry(
+                int(getattr(fp, "screen_width", 0) or 0),
+                int(getattr(fp, "screen_height", 0) or 0),
+                int(getattr(fp, "screen_avail_width", 0) or 0),
+                int(getattr(fp, "screen_avail_height", 0) or 0),
+            )
+            return f"{geo['outer_w']},{geo['outer_h']}"
+        except Exception:
+            return f"{int(getattr(fp, 'screen_width', 0) or 1920)},{int(getattr(fp, 'screen_height', 0) or 1080)}"
+
     def _random_window_position(self, fp) -> str:
         """A plausible per-launch window position (anti-detect audit F-01).
 
@@ -258,13 +279,22 @@ class BrowserLauncher:
         try:
             screen_w = int(getattr(fp, "screen_width", 0) or 1920)
             screen_h = int(getattr(fp, "screen_height", 0) or 1080)
+            geo = window_geometry(
+                screen_w,
+                screen_h,
+                int(getattr(fp, "screen_avail_width", 0) or 0),
+                int(getattr(fp, "screen_avail_height", 0) or 0),
+            )
+            win_w, win_h = geo["outer_w"], geo["outer_h"]
         except Exception:
-            screen_w, screen_h = 1920, 1080
-        # Window chrome/borders allowance so the window stays on-screen.
-        margin_x = max(0, (screen_w - int(screen_w * 0.8)) // 2)
-        margin_y = max(0, (screen_h - int(screen_h * 0.8)) // 2)
-        x = _random.randint(8, max(8, margin_x + 120))
-        y = _random.randint(8, max(8, margin_y + 80))
+            screen_w, screen_h, win_w, win_h = 1920, 1080, 1651, 928
+        # Keep the WHOLE window inside the spoofed screen (A-117: the real
+        # window is 86% of the available area, so the old margin-only bound
+        # could push its right/bottom edge past the screen).
+        max_x = max(8, screen_w - win_w - 8)
+        max_y = max(8, screen_h - win_h - 8)
+        x = _random.randint(8, max(8, min(max_x, int(screen_w * 0.12) + 120)))
+        y = _random.randint(8, max(8, min(max_y, int(screen_h * 0.10) + 80)))
         return f"{x},{y}"
 
     def build_chrome_args(
@@ -314,7 +344,7 @@ class BrowserLauncher:
             "--disable-features=IsolateOrigins,site-per-process,TranslateUI,UserAgentClientHint",
             f"--force-webrtc-ip-handling-policy={fp.webrtc_policy}",
             "--enforce-webrtc-ip-permission-check",
-            f"--window-size={fp.screen_width},{fp.screen_height}",
+            f"--window-size={self._window_size(fp)}",
             # Anti-detect (audit F-01): a fixed 40,40 opening position is a
             # pixel-identical cluster signature across a whole farm — every
             # real user drags their window differently. Randomized per launch,

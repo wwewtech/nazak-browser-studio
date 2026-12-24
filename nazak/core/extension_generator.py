@@ -356,11 +356,6 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     // skipped via __hasDom.
     const __hasDom = (typeof window !== 'undefined' && typeof document !== 'undefined');
 
-    // A-112: shared spoofed inner metrics between section 5 (window metrics)
-    // and section 12c (matchMedia). A plain IIFE-scoped object — nothing is
-    // attached to window, so no own-property tell.
-    const __nseInnerMetrics = {{ width: 0, height: 0 }};
-
     // Hunt A-26: the objects the shield returns (the battery, the media
     // devices, the GPU adapter info) must look like the native ones: the
     // native instances carry NO own properties — their values live on the
@@ -918,19 +913,18 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // INSTANCE (hunt A-12) — a prototype-level override is shadowed by
         // Chrome's own instance property and never applies.
 
-        // Hunt A-11: the WINDOW geometry was left at the HOST's real values
-        // while the screen was spoofed — and the two then disagreed. Measured
-        // on a 1920x1080 host with a 1920x1080 profile: the page saw
-        // outerHeight 1055 > screen.availHeight 1040 and a window that
-        // "hung off the bottom edge" of its own screen. A page that compares
-        // the two sees a machine that does not exist. The window is now
-        // derived from the SPOOFED screen: it always fits inside it, the
-        // position stays inside the available area, and the chrome insets
-        // (the title bar / taskbar) match the profile's avail delta.
-        const fakeScreenW = {fp.screen_width};
-        const fakeScreenH = {fp.screen_height};
-        const fakeAvailW = {fp.screen_avail_width};
-        const fakeAvailH = {fp.screen_avail_height};
+        // A-117 (live, plain-Chrome control): the WINDOW geometry is no
+        // longer spoofed in JS. innerWidth/innerHeight/outerWidth/outerHeight/
+        // screenX/screenY were replaced by a formula while the layout viewport
+        // stayed the host window's — the JS and CSS worlds then disagreed
+        // (live: JS `matchMedia(min-width: 1310px)` true while CSS @media was
+        // true up to 1500px; 100vw rendered the REAL width). No JS hook can
+        // reach CSS media evaluation, so the only coherent fix is to let the
+        // real window be the source of truth: the launcher sizes it to the
+        // profile's 86% available area and keeps it inside the spoofed
+        // screen (see window_geometry.py). Everything DOM-layout related is
+        // now native and self-consistent; only screen-level values stay
+        // spoofed (width/height/avail*/colour depth/DPR).
         const fakeAvailLeft = 0;
         const fakeAvailTop = 0;
         const fakeDpr = {_js_number(fp.device_pixel_ratio)};
@@ -938,22 +932,6 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         const safeDpr = (function(d) {{
             return (typeof d === 'number' && isFinite(d) && d > 0 && d <= 4) ? d : 1;
         }})(fakeDpr);
-        // The browser chrome (title bar + borders) and the taskbar strip are
-        // part of the profile's screen metrics: the window is the available
-        // area minus a plausible chrome.
-        const chromeW = Math.max(0, fakeAvailW - Math.min(fakeAvailW, Math.round(fakeAvailW * 0.86)));
-        const chromeH = Math.max(0, fakeAvailH - Math.min(fakeAvailH, Math.round(fakeAvailH * 0.86)));
-        const fakeOuterW = Math.max(1, Math.min(fakeAvailW, fakeAvailW - chromeW));
-        const fakeOuterH = Math.max(1, Math.min(fakeAvailH, fakeAvailH - chromeH));
-        // The window sits inside the available area (never off-screen).
-        const fakeScreenX = fakeAvailLeft + Math.max(0, Math.min(16, Math.floor((fakeAvailW - fakeOuterW) / 2)));
-        const fakeScreenY = fakeAvailTop + Math.max(0, Math.min(16, Math.floor((fakeAvailH - fakeOuterH) / 2)));
-        const fakeInnerW = Math.max(1, fakeOuterW - Math.max(0, Math.min(16, chromeW)));
-        const fakeInnerH = Math.max(1, fakeOuterH - Math.max(0, Math.min(120, chromeH)));
-        // A-112: the spoofed inner size must be readable by the matchMedia
-        // hook (section 12c) — otherwise min-width media queries answer for
-        // the REAL viewport while innerWidth reports the fake one.
-        try {{ __nseInnerMetrics.width = fakeInnerW; __nseInnerMetrics.height = fakeInnerH; }} catch(e) {{}}
 
         const defineWindowMetric = function(name, value) {{
             // Hunt A-12: in Chrome these are OWN properties of the window
@@ -971,124 +949,15 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             apply(window);
             apply(Window.prototype);
         }};
-        defineWindowMetric('outerWidth', fakeOuterW);
-        defineWindowMetric('outerHeight', fakeOuterH);
-        defineWindowMetric('innerWidth', fakeInnerW);
-        defineWindowMetric('innerHeight', fakeInnerH);
-        defineWindowMetric('screenX', fakeScreenX);
-        defineWindowMetric('screenY', fakeScreenY);
-        defineWindowMetric('screenLeft', fakeScreenX);
-        defineWindowMetric('screenTop', fakeScreenY);
         // Hunt A-12: the same own-property problem applies to
         // devicePixelRatio — the host's scale factor leaked through and
         // contradicted the spoofed screen metrics (a page comparing
         // screen.width with window.innerWidth would see two different
         // scales).
         defineWindowMetric('devicePixelRatio', safeDpr);
-        // A-113 (live): innerWidth/innerHeight were spoofed while the layout
-        // viewport stayed REAL (documentElement.clientWidth 1562 vs
-        // innerWidth 1429; plain Chrome keeps them equal). Detectors compare
-        // the two. Element.prototype.clientWidth/Height now answer the
-        // spoofed inner size for documentElement/body and pass through for
-        // every other element.
-        try {{
-            const patchClientMetric = function(prop, fakeValue, proto) {{
-                // A-115: offsetWidth/offsetHeight live on HTMLElement.prototype
-                // (measured: Element.prototype descriptor is absent), so the
-                // prototype is a parameter — defaulting to Element.prototype.
-                const host = proto || (typeof Element !== 'undefined' ? Element.prototype : null);
-                if (!host) return;
-                const desc = Object.getOwnPropertyDescriptor(host, prop);
-                if (!desc || !desc.get) return;
-                const nativeGet = desc.get;
-                const proxyGet = new Proxy(nativeGet, __stripProxyFromErrors({{
-                    apply: function(target, thisArg, args) {{
-                        // Let the native getter validate the receiver (throws
-                        // the native TypeError for a non-Element receiver).
-                        const v = __nativeCache.reflectApply(target, thisArg, args);
-                        if (thisArg === document.documentElement || thisArg === document.body) {{
-                            return fakeValue();
-                        }}
-                        return v;
-                    }}
-                }}));
-                __proxyTargets.set(proxyGet, nativeGet);
-                __proxyOfTarget.set(nativeGet, proxyGet);
-                Object.defineProperty(host, prop, {{
-                    get: proxyGet, set: desc.set, configurable: true,
-                    enumerable: desc.enumerable
-                }});
-                __redirectToString(proxyGet, nativeGet);
-            }};
-            patchClientMetric('clientWidth', function() {{ return fakeInnerW; }});
-            patchClientMetric('clientHeight', function() {{ return fakeInnerH; }});
-            // A-115 (live, plain-Chrome control): after A-113 the client size
-            // was spoofed but documentElement.getBoundingClientRect() /
-            // scrollWidth / scrollHeight / offsetWidth / offsetHeight still
-            // reported the REAL layout (1562x962 vs fake inner 1635x878;
-            // plain Chrome keeps them equal). The same documentElement/body
-            // entries now answer the spoofed inner size.
-            patchClientMetric('scrollWidth', function() {{ return fakeInnerW; }});
-            patchClientMetric('scrollHeight', function() {{ return fakeInnerH; }});
-            const htmlProto = (typeof HTMLElement !== 'undefined') ? HTMLElement.prototype : null;
-            patchClientMetric('offsetWidth', function() {{ return fakeInnerW; }}, htmlProto);
-            patchClientMetric('offsetHeight', function() {{ return fakeInnerH; }}, htmlProto);
-
-            // A-114 (live, against a plain-Chrome control): the layout area
-            // stayed wider than the spoofed viewport — elementFromPoint at
-            // innerWidth+50 returned BODY while plain Chrome returns null
-            // (elementsFromPoint: 2 vs 0). Coordinates outside the spoofed
-            // inner rect now answer null / [] exactly like an out-of-viewport
-            // hit; inside coordinates pass through to the native method.
-            if (typeof Document !== 'undefined' && Document.prototype) {{
-                __replaceWithProxy(Document.prototype, 'elementFromPoint', {{
-                    apply: function(target, thisArg, args) {{
-                        const x = Number(args[0]), y = Number(args[1]);
-                        if (x < 0 || y < 0 || x >= fakeInnerW || y >= fakeInnerH) return null;
-                        return __nativeCache.reflectApply(target, thisArg, args);
-                    }}
-                }});
-                __replaceWithProxy(Document.prototype, 'elementsFromPoint', {{
-                    apply: function(target, thisArg, args) {{
-                        const x = Number(args[0]), y = Number(args[1]);
-                        if (x < 0 || y < 0 || x >= fakeInnerW || y >= fakeInnerH) return [];
-                        return __nativeCache.reflectApply(target, thisArg, args);
-                    }}
-                }});
-            }}
-        }} catch(e) {{}}
         // The available AREA's origin must match the window's position.
         __replaceGetterWithProxy(Screen.prototype, 'availLeft', fakeAvailLeft);
         __replaceGetterWithProxy(Screen.prototype, 'availTop', fakeAvailTop);
-
-        // A-70 (live-measured): visualViewport kept reporting the REAL
-        // viewport (1427x807) while innerWidth/Height were spoofed to the
-        // derived fake (1222x620) — a one-line coherence break. Replace
-        // the object with a native-shaped layer: width/height follow the
-        // fake inner size, scale is rescaled by the same ratio the fake
-        // inner size bears to the real one (so pinch-zoom semantics stay
-        // proportionate), offsets/page offsets track the native values.
-        try {{
-            if (window.visualViewport && typeof VisualViewport !== 'undefined') {{
-                const realVV = window.visualViewport;
-                const realInnerW = realVV.width || fakeInnerW;
-                const vvScaleFix = realInnerW > 0 ? (fakeInnerW / realInnerW) : 1;
-                const vvLayer = __makeNativeLike(VisualViewport.prototype, {{
-                    width: function() {{ return fakeInnerW; }},
-                    height: function() {{ return fakeInnerH; }},
-                    scale: function() {{ return (realVV.scale || 1) * vvScaleFix; }},
-                    offsetLeft: function() {{ return realVV.offsetLeft || 0; }},
-                    offsetTop: function() {{ return realVV.offsetTop || 0; }},
-                    pageLeft: function() {{ return realVV.pageLeft || 0; }},
-                    pageTop: function() {{ return realVV.pageTop || 0; }}
-                }});
-                try {{
-                    Object.defineProperty(window, 'visualViewport', {{
-                        value: vvLayer, configurable: true, enumerable: true, writable: true
-                    }});
-                }} catch(e) {{}}
-            }}
-        }} catch(e) {{}}
     }} catch(e) {{}}
         }}
 
@@ -2651,23 +2520,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 forced = false;  // profile default: no preference
             }} else {{
                 forced = __mmDpr(q);
-                if (forced === null && __nseInnerMetrics.width > 0
-                    && /(?:min-|max-)?(?:width|height)\\s*:/.test(q)) {{
-                    // A-112: width/height media features must answer for the
-                    // SPOOFED inner size, not the real viewport — a one-line
-                    // check compares innerWidth with matchMedia(min-width).
-                    const asked = q.match(/((?:min-|max-)?(?:width|height))\\s*:\\s*([\\d.]+)px/);
-                    if (asked) {{
-                        const kind = asked[1].indexOf('min-') === 0 ? 'min'
-                            : (asked[1].indexOf('max-') === 0 ? 'max' : 'exact');
-                        const want = parseFloat(asked[2]);
-                        const have = asked[1].indexOf('height') !== -1
-                            ? __nseInnerMetrics.height : __nseInnerMetrics.width;
-                        if (kind === 'min') forced = have >= want;
-                        else if (kind === 'max') forced = have <= want;
-                        else forced = Math.abs(have - want) < 0.5;
-                    }}
-                }}
+                // A-117: width/height features are NOT rewritten any more —
+                // the real window is the viewport now, so the native engine
+                // answer already matches innerWidth (the A-112 hook existed
+                // only because the JS inner size was a formula).
             }}
             const mql = __nativeCache.reflectApply(target, thisArg, args);
             if (forced !== null && forced !== mql.matches) {{
@@ -2856,12 +2712,6 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 apply: function(target, thisArg, args) {{
                     const rect = __nativeCache.reflectApply(target, thisArg, args);
                     if (!rect || rect.width === 0 || rect.height === 0) return rect;
-                    // A-115: the document root's rect is the layout viewport —
-                    // it must report the spoofed inner size (A-113/A-114), not
-                    // the real layout (live: 1562x962 vs 1635x878).
-                    if (__nseInnerMetrics.width > 0 && (thisArg === document.documentElement || thisArg === document.body)) {{
-                        return new DOMRect(rect.x, rect.y, __nseInnerMetrics.width, __nseInnerMetrics.height);
-                    }}
                     const off = nextRectJitter(thisArg);
                     // The WIDTH of a text element follows the same text-derived
                     // offset as the canvas measurement, so the canvas metric and

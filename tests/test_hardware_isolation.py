@@ -107,7 +107,10 @@ def test_browser_launcher_strict_isolation_flags(tmp_path):
     # F-17: the Puppeteer-only AutomationControlled flag is deliberately absent.
     assert "--disable-blink-features=AutomationControlled" not in args_str
     assert "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" in args_str
-    assert "--window-size=1920,1080" in args_str
+    assert "--window-size=1651,894" in args_str, (
+        "A-117: the real window is 86% of the profile's available area (1920x1040 -> 1651x894)"
+    )
+    assert "--window-size=1920,1080" not in args_str
     assert "--no-first-run" in args_str
     assert "--no-default-browser-check" in args_str
     assert "--disable-sync" in args_str

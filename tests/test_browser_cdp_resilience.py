@@ -127,13 +127,17 @@ def test_chrome_args_builder_http_proxy_flag(test_profile):
 
 
 def test_chrome_args_builder_custom_screen_and_window_size(test_profile):
-    """Window size matches profile resolution exactly."""
+    """A-117: the real window is 86% of the profile's AVAILABLE area (the
+    shield no longer spoofs inner/outer geometry in JS)."""
     test_profile.fingerprint.screen_width = 2560
     test_profile.fingerprint.screen_height = 1440
+    test_profile.fingerprint.screen_avail_width = 2560
+    test_profile.fingerprint.screen_avail_height = 1400
     with tempfile.TemporaryDirectory() as td:
         bl = BrowserLauncher(Path(td) / "profiles", Path(td) / "extensions")
         args, _ = bl.build_chrome_args(test_profile, "chrome.exe")
-        assert "--window-size=2560,1440" in args
+        assert "--window-size=2202,1204" in args
+        assert "--window-size=2560,1440" not in args
 
 
 def test_chrome_args_builder_webrtc_policies(test_profile):

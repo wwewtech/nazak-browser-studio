@@ -223,13 +223,44 @@ def test_a07_rect_jitter_is_stable_per_element():
     assert "rectOffsets" in src, "the rect offsets must be cached per element (A-07)"
 
 
-def test_a11_window_geometry_is_derived_from_the_spoofed_screen():
-    """A-11: the window geometry was left at the HOST's real values while the
-    screen was spoofed — and the two disagreed (measured: outerHeight 1055 >
-    screen.availHeight 1040, i.e. a window taller than its own screen)."""
+def test_a11_window_geometry_follows_the_profile_screen():
+    """A-11/A-117: the window must fit inside the profile's screen. Since
+    A-117 the window geometry is the REAL window (launched at 86% of the
+    available area — window_geometry.py) instead of JS-spoofed virtual
+    inner/outer values that the CSS world never saw."""
+    from nazak.core.window_geometry import window_geometry
+
+    geo = window_geometry(1920, 1080, 1920, 1040)
+    assert geo["outer_w"] <= 1920 and geo["outer_h"] <= 1040
+    assert geo["inner_w"] <= geo["outer_w"] and geo["inner_h"] <= geo["outer_h"]
+    assert geo["outer_w"] == 1651 and geo["outer_h"] == 894
     src = _generated_js()
-    for metric in ("outerWidth", "outerHeight", "innerWidth", "innerHeight", "screenX", "screenY"):
-        assert f"defineWindowMetric('{metric}'" in src, f"the window metric {metric} must be spoofed (A-11)"
+    # A-117: JS must no longer spoof the window viewport geometry
+    for metric in ("innerWidth", "innerHeight", "outerWidth", "outerHeight", "screenX", "screenY"):
+        assert f"defineWindowMetric('{metric}'" not in src, (
+            f"window.{metric} must stay NATIVE (A-117): JS spoofing split the JS and CSS viewports"
+        )
+    # screen-level values remain spoofed (CDP does screen size, JS does avail/colour depth)
+    assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
+
+
+def test_a117_launcher_uses_the_profile_window_geometry():
+    """A-117: --window-size must come from the shared window_geometry formula
+    (86% of the available area), not the raw screen size."""
+    import tempfile
+
+    from nazak.core.browser_launcher import BrowserLauncher
+    from nazak.models.profile import FingerprintConfig
+
+    fp = FingerprintConfig(screen_width=1920, screen_height=1080, screen_avail_width=1920, screen_avail_height=1040)
+    profile = BrowserProfile(id="a117win", name="A117", fingerprint=fp, google=GoogleSettings())
+    with tempfile.TemporaryDirectory() as td:
+        bl = BrowserLauncher(Path(td) / "profiles", Path(td) / "extensions")
+        args, _ = bl.build_chrome_args(profile, "chrome.exe")
+    assert "--window-size=1651,894" in args
+    assert "--window-size=1920,1080" not in args
+    src = (REPO_ROOT / "nazak" / "core" / "browser_launcher.py").read_text(encoding="utf-8")
+    assert "window_geometry" in src and "self._window_size(fp)" in src
 
 
 def test_a12_window_metrics_are_defined_on_the_instance():
@@ -966,15 +997,13 @@ def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     """A-70: (a) Plugin/MimeType installValue used {value, configurable}
     only — entries silently became non-enumerable/non-writable, so
     Object.keys(navigator.plugins) was empty; real entries are
-    enumerable+writable. (b) visualViewport reported the REAL viewport
-    while innerWidth was spoofed — the layer must follow the fake inner
-    size with a rescaled `scale`."""
+    enumerable+writable. (b) visualViewport must stay native since A-117:
+    the real window is the viewport, so no layer is needed (a layer would
+    re-introduce the JS/CSS split the A-117 root fix removed)."""
     src = _generated_js()
     assert "enumerable: true, writable: true" in src[src.find("const installValue") :][:600]
-    vv = src[src.find("visualViewport kept reporting") - 200 :][:2200] if "visualViewport kept reporting" in src else ""
-    assert "VisualViewport.prototype" in vv, "the visualViewport layer must be native-shaped (A-70)"
-    assert "vvScaleFix" in vv
-    assert "return fakeInnerW" in vv and "return fakeInnerH" in vv
+    assert "vvScaleFix" not in src
+    assert "VisualViewport.prototype" not in src
 
 
 def test_a116_resolution_media_uses_spoofed_dpr():
@@ -990,57 +1019,41 @@ def test_a116_resolution_media_uses_spoofed_dpr():
     assert "dpi" in block and "dpcm" in block
 
 
-def test_a115_document_geometry_matches_spoofed_inner_size():
-    """A-115 (live, plain-Chrome control): after A-113 the client size was
-    spoofed but documentElement.getBoundingClientRect()/scrollWidth/
-    offsetWidth still reported the REAL layout (1562x962 vs fake inner
-    1635x878). offsetWidth/offsetHeight live on HTMLElement.prototype
-    (measured), so the patch takes the prototype as a parameter."""
+def test_a115_document_geometry_is_native():
+    """A-115, superseded by A-117: the REAL window is the viewport now, so
+    documentElement.clientWidth/scrollWidth/offsetWidth/rect must be the
+    native values — no JS spoof of DOM-layout metrics may remain. (The
+    A-113/A-114/A-115 JS hooks existed only to paper over the split between
+    the JS inner size and the CSS layout viewport.)"""
     src = _generated_js()
-    block = src[src.find("A-115 (live") :][:2400]
-    assert "scrollWidth" in block and "offsetWidth" in block
-    assert "HTMLElement.prototype" in block
-    assert "patchClientMetric('offsetWidth', function() { return fakeInnerW; }, htmlProto)" in src
-    assert "new DOMRect(rect.x, rect.y, __nseInnerMetrics.width, __nseInnerMetrics.height)" in src
+    for tell in ("patchClientMetric", "__nseInnerMetrics", "fakeInnerW", "fakeInnerH"):
+        assert tell not in src, f"leftover JS viewport spoof: {tell} (A-117)"
 
 
-def test_a114_hit_testing_respects_spoofed_viewport():
-    """A-114 (live, plain-Chrome control): the layout area stayed wider
-    than the spoofed viewport — elementFromPoint(innerWidth+50, 10)
-    returned BODY while plain Chrome returns null (elementsFromPoint: 2
-    vs 0). Coordinates outside the spoofed inner rect now answer
-    null/[]; inside coordinates pass through to the native methods."""
+def test_a114_hit_testing_is_native():
+    """A-114, superseded by A-117: elementFromPoint/elementsFromPoint must be
+    native — with a real window the layout area equals the viewport, so no
+    coordinate clamp is needed (and clamping would itself be a tamper tell)."""
     src = _generated_js()
-    block = src[src.find("A-114 (live") :][:2200]
-    assert "elementFromPoint" in block and "elementsFromPoint" in block
-    assert "x >= fakeInnerW || y >= fakeInnerH" in block
+    assert "elementFromPoint" not in src, "hit-testing must not be hooked when the window is real (A-117)"
 
 
-def test_a113_layout_viewport_follows_spoofed_inner_size():
-    """A-113 (live): innerWidth/innerHeight were spoofed while the layout
-    viewport stayed real — documentElement.clientWidth 1562 vs innerWidth
-    1429 (plain Chrome: equal). Element.clientWidth/Height answer the
-    spoofed inner size for documentElement/body and pass through for
-    every other element (getter proxied over the native getter)."""
+def test_a113_layout_viewport_is_native():
+    """A-113, superseded by A-117: no Element.clientWidth/Height spoofing."""
     src = _generated_js()
-    block = src[src.find("A-113 (live)") :][:3200]
-    assert "patchClientMetric('clientWidth'" in block
-    assert "patchClientMetric('clientHeight'" in block
-    assert "document.documentElement || thisArg === document.body" in block
-    assert "__replaceWithProxy(Element.prototype, prop" not in block
+    assert "patchClientMetric" not in src
+    assert "'clientWidth'" not in src
 
 
-def test_a112_match_media_width_height_follow_spoofed_inner_size():
-    """A-112 (live probe): min-width media queries answered for the REAL
-    viewport while innerWidth was spoofed — matchMedia('(min-width: 1429px)')
-    was false against innerWidth 1429. Width/height features must evaluate
-    against the spoofed inner metrics, shared from section 5."""
+def test_a112_media_queries_are_native_for_size():
+    """A-112, superseded by A-117: width/height media features must be
+    answered by the engine against the REAL window (which is the viewport) —
+    the JS matchMedia hook must not rewrite them any more (the CSS world can
+    never be hooked, so a rewrite could only introduce divergence)."""
     src = _generated_js()
-    assert "__nseInnerMetrics" in src
+    assert "__nseInnerMetrics" not in src
     block = src[src.find("const __mmOverride") :][:2600]
-    assert "__nseInnerMetrics.width" in block
-    assert "(?:min-|max-)?(?:width|height)" in block
-    assert "__nseInnerMetrics.height" in block
+    assert "(min-|max-)?(?:width|height)" not in block
 
 
 def test_a111_document_fonts_status_is_native():
