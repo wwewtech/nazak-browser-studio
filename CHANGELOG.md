@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-121
+## Unreleased — A-112…A-122
 
-Suite: **1181 passed, 6 deselected** (1187 collected).
+Suite: **1182 passed, 6 deselected** (1188 collected).
+
+- **A-122 (P2) — EventHandler attributes stay accessors.** After A-121, assigning `conn.onchange = fn` created an OWN property on the layer instead of using an EventHandler accessor, and the handler never fired on `dispatchEvent` (plain Chrome: no own props, handler invoked). `__makeNativeLike` now turns an EventHandler attribute passed as null into a get/set accessor that bridges to `addEventListener`/`removeEventListener`.
 
 - **A-121 (P1) — EventTarget methods work on shield objects.** The objects built by `__makeNativeLike` that are EventTargets in Chrome (NetworkInformation, PermissionStatus, BatteryManager) had no EventTarget internal slots — `addEventListener` / `removeEventListener` / `dispatchEvent` threw TypeError while plain Chrome answered normally, and a `change` event a detector dispatches could never fire. `__makeNativeLike` now constructs such an instance from a real `EventTarget` and swaps its prototype to the value layer (internal slots kept, values on the layer, zero own properties, `instanceof`/`toString` correct).
 
