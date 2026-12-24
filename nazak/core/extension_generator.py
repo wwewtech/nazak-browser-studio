@@ -2116,6 +2116,49 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 const voiceProto = window.SpeechSynthesisVoice ? SpeechSynthesisVoice.prototype : Object.prototype;
                 return __makeNativeLike(voiceProto, v);
             }});
+            // A-124 (live, plain-Chrome control): assigning one of the
+            // spoofed voices to `utterance.voice` threw TypeError — the
+            // native setter validates the internal SpeechSynthesisVoice slot
+            // and a synthetic layer has none (plain Chrome accepts the
+            // assignment and `u.voice === voice` is true). Track our voices in
+            // a set and keep the assignment through a WeakMap; real voices
+            // still go through the native setter untouched.
+            try {{
+                if (typeof SpeechSynthesisUtterance !== 'undefined' && SpeechSynthesisUtterance.prototype) {{
+                    const voiceDesc = Object.getOwnPropertyDescriptor(SpeechSynthesisUtterance.prototype, 'voice');
+                    if (voiceDesc && voiceDesc.get && voiceDesc.set) {{
+                        const syntheticVoices = new Set(voiceObjects);
+                        const voiceStore = new WeakMap();
+                        const nativeVoiceGet = voiceDesc.get;
+                        const nativeVoiceSet = voiceDesc.set;
+                        const voiceGetProxy = new Proxy(nativeVoiceGet, __stripProxyFromErrors({{
+                            apply: function(target, thisArg, args) {{
+                                if (voiceStore.has(thisArg)) return voiceStore.get(thisArg);
+                                return __nativeCache.reflectApply(target, thisArg, args);
+                            }}
+                        }}));
+                        const voiceSetProxy = new Proxy(nativeVoiceSet, __stripProxyFromErrors({{
+                            apply: function(target, thisArg, args) {{
+                                const val = args[0];
+                                if (val && typeof val === 'object' && syntheticVoices.has(val)) {{
+                                    voiceStore.set(thisArg, val);
+                                    return undefined;
+                                }}
+                                voiceStore.delete(thisArg);
+                                return __nativeCache.reflectApply(target, thisArg, args);
+                            }}
+                        }}));
+                        __proxyTargets.set(voiceGetProxy, nativeVoiceGet);
+                        __proxyTargets.set(voiceSetProxy, nativeVoiceSet);
+                        Object.defineProperty(SpeechSynthesisUtterance.prototype, 'voice', {{
+                            get: voiceGetProxy, set: voiceSetProxy,
+                            configurable: true, enumerable: voiceDesc.enumerable
+                        }});
+                        __redirectToString(voiceGetProxy, nativeVoiceGet);
+                        __redirectToString(voiceSetProxy, nativeVoiceSet);
+                    }}
+                }}
+            }} catch(e) {{}}
             // Hunt A-14: getVoices lives on SpeechSynthesis.prototype in a
             // real Chrome; the speechSynthesis INSTANCE has no own properties.
             const speechHost = (typeof SpeechSynthesis !== 'undefined' && SpeechSynthesis.prototype && SpeechSynthesis.prototype.getVoices)

@@ -244,6 +244,20 @@ def test_a11_window_geometry_follows_the_profile_screen():
     assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
 
 
+def test_a124_utterance_voice_accepts_synthetic_voices():
+    """A-124 (live, plain-Chrome control): assigning a spoofed voice to
+    `utterance.voice` threw TypeError because the native setter validates
+    the internal SpeechSynthesisVoice slot (plain Chrome accepts it and
+    `u.voice === voice`). The accessor must keep our voices in a WeakMap and
+    pass real voices through to the native setter."""
+    src = _generated_js()
+    block = src[src.find("A-124 (live") :][:2400]
+    assert "SpeechSynthesisUtterance.prototype, 'voice'" in block
+    assert "syntheticVoices.has(val)" in block
+    assert "voiceStore.set(thisArg, val)" in block
+    assert "voiceStore.delete(thisArg)" in block
+
+
 def test_a123_battery_eventhandler_attributes_are_accessors():
     """A-123 (live, plain-Chrome control): BatteryManager's four EventHandler
     attributes threw TypeError on read AND write (Illegal invocation) while
