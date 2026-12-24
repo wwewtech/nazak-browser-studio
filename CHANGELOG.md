@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-132
+## Unreleased — A-112…A-133
 
-Suite: **1192 passed, 6 deselected** (1198 collected).
+Suite: **1193 passed, 6 deselected** (1199 collected).
+
+- **A-133 (P2) — `adapter.info` is a prototype getter and is stable per adapter.** Plain Chrome's `GPUAdapter` has no own properties (`info` is a getter on `GPUAdapter.prototype`) and `a.info === a.info` is true, false across two adapters. The shield defined `info` as an OWN property on every adapter (the A-14 tell) and built a fresh info object on every read. The hook now lives on `GPUAdapter.prototype` and caches the layer per adapter in a WeakMap (`a.info === a.info` true, `a.info === b.info` false). Measured remaining identity differences (registered for follow-up): `navigator.userAgentData` and `performance.memory` are fresh objects per read in plain Chrome and `getVoices()` returns a fresh array (same voice objects); the shield returns cached singletons.
 
 - **A-132 (P2) — geolocation timestamp is frozen per position.** A native `GeolocationPosition`'s `timestamp` is ONE value fixed when the position is created; the shield's `timestamp: function() { return Date.now(); }` returned a new value on every read (measured: three reads over ~1 s differed by 1011 ms — a page that compares `p.timestamp` before/after sees a position that mutates). Frozen at construction; a fresh timestamp per position is preserved (A-63).
 
