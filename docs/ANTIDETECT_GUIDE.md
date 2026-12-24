@@ -76,7 +76,7 @@ identity. Below is what is spoofed and the class of detector it answers.
 
 | Surface | Spoofed as | Notes |
 |---|---|---|
-| `enumerateDevices()` | Profile mic/cam/speaker labels on real `InputDeviceInfo` (inputs) / `MediaDeviceInfo` (audiooutput) shapes | Instances carry **no own properties** (measured); label/deviceId/groupId stay empty until microphone/camera permission is granted, exactly like plain Chrome (A-125/A-126) |
+| `enumerateDevices()` | Profile mic/cam/speaker labels on real `InputDeviceInfo` (inputs) / `MediaDeviceInfo` (audiooutput) shapes | Instances carry **no own properties** (measured); label/deviceId/groupId stay empty until microphone/camera permission is granted, exactly like plain Chrome; `getCapabilities()` / `toJSON()` are native-shaped (A-125/A-126/A-127) |
 | `getBattery()` | Profile state on a real `BatteryManager` prototype | |
 | `queryLocalFonts()` | Per-profile font pool (24–42 realistic families) | Missing families are backed by a real sibling font through `@font-face src: local(...)`, so the rendering agrees with the claim |
 | `speechSynthesis.getVoices()` | Platform voice pool (8–12 on Windows) | Real `SpeechSynthesisVoice` shape, no own properties |
