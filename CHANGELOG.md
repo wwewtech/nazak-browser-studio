@@ -2,9 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-135
+## Unreleased — A-112…A-137
 
-Suite: **1195 passed, 6 deselected** (1201 collected).
+Suite: **1197 passed, 6 deselected** (1203 collected).
+
+- **A-137 (P1) — `getHighEntropyValues()` includes the low-entropy members in native key order.** Plain Chrome 158 always returns `brands`/`mobile`/`platform` plus the requested hints, with keys in a fixed alphabetical order (`architecture,bitness,brands,formFactors,fullVersionList,mobile,model,platform,platformVersion,uaFullVersion,wow64`) — not the request order. The shield returned ONLY the requested hints: a caller reading `values.brands` after `getHighEntropyValues(['architecture'])` got `undefined` (and `[]` returned `{}`). Now the low-entropy set is always present and the keys are alphabetical.
+- **A-136 (P2) — `userAgentData.brands` is a fresh frozen array per read.** Plain Chrome returns a fresh, frozen `brands` array of fresh element objects on every read (`isFrozen` true, `push` throws, `b1 === b2` false, `b1[0] === b2[0]` false); `getHighEntropyValues().brands` and `toJSON().brands` are fresh too. The shield shared one mutable array (pushing into it changed the next read). Now built per read and frozen.
 
 - **A-134 (P2) — identity semantics of repeated reads.** Plain Chrome 158 returns a FRESH object per read for `navigator.userAgentData` and `performance.memory`, and a FRESH array from `speechSynthesis.getVoices()` (same voice objects; mutating one copy never affects the next read). The shield returned cached singletons for all three. The getter helper now accepts a per-read factory; `userAgentData` builds a new instance over a shared layer per read (instances tracked in a WeakSet so the native-proxy guard still throws for foreign receivers), `performance.memory` returns a fresh instance over a shared layer whose field getters now PROXY the native accessors (the old plain-JS getters were the A-131 shape class), and `getVoices()` returns `voiceObjects.slice()`.
 - **A-135 (P2) — `navigator.languages` is a frozen array.** Plain Chrome freezes it (`Object.isFrozen` true, `push` throws TypeError); the shield's was mutable and a page could push into it, changing the next read (measured 2 → 3). Now frozen.
