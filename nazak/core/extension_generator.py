@@ -1085,9 +1085,14 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         if (nativeUaNdata && typeof nativeHighEntropy === 'function') {{
             // A-54: the methods live on the intermediate prototype layer, not
             // on the instance, so the instance keeps zero own properties.
+            // A-148 (live, plain-Chrome control): the native prototype's
+            // getHighEntropyValues/toJSON are ENUMERABLE (descriptor en:true;
+            // `for (const k in navigator.userAgentData)` lists all five
+            // members and Object.keys(prototype) has 5 entries). Ours were
+            // enumerable:false, so for-in yielded only brands/mobile/platform.
             Object.defineProperty(uaDataLayer, 'getHighEntropyValues', {{
                 value: nativeHighEntropy,
-                configurable: true, enumerable: false, writable: true
+                configurable: true, enumerable: true, writable: true
             }});
             __replaceWithProxy(uaDataLayer, 'getHighEntropyValues', {{
                 apply: function(target, thisArg, args) {{
@@ -1142,9 +1147,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
         }}
         if (nativeUaNdata && typeof nativeUaToJSON === 'function') {{
+            // A-148: native toJSON is enumerable too (descriptor en:true).
             Object.defineProperty(uaDataLayer, 'toJSON', {{
                 value: nativeUaToJSON,
-                configurable: true, enumerable: false, writable: true
+                configurable: true, enumerable: true, writable: true
             }});
             __replaceWithProxy(uaDataLayer, 'toJSON', {{
                 apply: function(target, thisArg, args) {{
@@ -1728,12 +1734,23 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 Object.defineProperties(layer, descriptors);
                 return layer;
             }};
-            const installValue = function(object, name, value) {{
-                // A-70: real PluginArray/MimeTypeArray entries are
-                // enumerable + writable (measured on stock Chrome); the
-                // old descriptor silently made them non-enumerable, so
-                // Object.keys(navigator.plugins) came back empty.
-                Object.defineProperty(object, name, {{value: value, configurable: true, enumerable: true, writable: true}});
+            const installValue = function(object, name, value, enumerable) {{
+                // A-70: real PluginArray/MimeTypeArray entries are enumerable
+                // (indices) — the old descriptor silently made them
+                // non-enumerable, so Object.keys(navigator.plugins) came back
+                // empty.
+                // A-147 (live, plain-Chrome control, Chrome 159): entries are
+                // NOT writable at all (descriptor writable:false; a strict
+                // write throws TypeError), and only the INDEXED entries are
+                // enumerable — a NAMED entry ('PDF Viewer', 'application/pdf')
+                // reports enumerable:false, so Object.keys()/JSON.stringify()
+                // list only the numeric indices. The old descriptor made every
+                // entry enumerable+writable, so Object.keys listed 10 names
+                // instead of 5 and a strict write silently succeeded.
+                Object.defineProperty(object, name, {{
+                    value: value, configurable: true,
+                    enumerable: !!enumerable, writable: false
+                }});
             }};
             const proxyLayerGetter = function(layer, name, value, nativeReceiver) {{
                 // Do not read layer[name]: PluginArray's named-property
@@ -1873,11 +1890,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     type: type, suffixes: 'pdf', description: 'Portable Document Format',
                     enabledPlugin: pluginArray[0]
                 }});
-                installValue(pluginArray[0], type, mime);
+                installValue(pluginArray[0], type, mime, false);
                 return mime;
             }});
-            installValue(pluginArray[0], '0', mimeObjs[0]);
-            installValue(pluginArray[0], '1', mimeObjs[1]);
+            installValue(pluginArray[0], '0', mimeObjs[0], true);
+            installValue(pluginArray[0], '1', mimeObjs[1], true);
             pluginMimes.set(pluginArray[0], mimeObjs);
             pluginArray.slice(1).forEach(function(plugin) {{
                 const mimes = mimeObjs.map(function(mime) {{
@@ -1890,8 +1907,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }});
                 pluginMimes.set(plugin, mimes);
                 mimes.forEach(function(mime, index) {{
-                    installValue(plugin, String(index), mime);
-                    installValue(plugin, mime.type, mime);
+                    installValue(plugin, String(index), mime, true);
+                    installValue(plugin, mime.type, mime, false);
                 }});
             }});
 
@@ -1902,8 +1919,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
             const pluginsFake = Object.create(pluginsLayer);
             pluginArray.forEach(function(plugin, index) {{
-                installValue(pluginsFake, String(index), plugin);
-                installValue(pluginsFake, plugin.name, plugin);
+                installValue(pluginsFake, String(index), plugin, true);
+                installValue(pluginsFake, plugin.name, plugin, false);
             }});
 
             const mimeTypesLayer = makeLayer(MimeTypeArray.prototype, {{}});
@@ -1913,8 +1930,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
             const mimeTypesFake = Object.create(mimeTypesLayer);
             mimeObjs.forEach(function(mime, index) {{
-                installValue(mimeTypesFake, String(index), mime);
-                installValue(mimeTypesFake, mime.type, mime);
+                installValue(mimeTypesFake, String(index), mime, true);
+                installValue(mimeTypesFake, mime.type, mime, false);
             }});
             __replaceGetterWithProxy(Navigator.prototype, 'plugins', pluginsFake);
             __replaceGetterWithProxy(Navigator.prototype, 'mimeTypes', mimeTypesFake);

@@ -1159,12 +1159,21 @@ def test_a69_analyser_reads_carry_audio_noise():
 def test_a70_plugin_entries_are_enumerable_and_viewport_coherent():
     """A-70: (a) Plugin/MimeType installValue used {value, configurable}
     only — entries silently became non-enumerable/non-writable, so
-    Object.keys(navigator.plugins) was empty; real entries are
-    enumerable+writable. (b) visualViewport must stay native since A-117:
+    Object.keys(navigator.plugins) was empty; real INDEX entries are
+    enumerable. A-147 (live, plain-Chrome control, Chrome 159) refined it:
+    entries are NOT writable at all (strict write throws TypeError), and only
+    INDEXED entries are enumerable — named entries ('PDF Viewer',
+    'application/pdf') report enumerable:false, so Object.keys/list JSON show
+    only numeric indices. (b) visualViewport must stay native since A-117:
     the real window is the viewport, so no layer is needed (a layer would
     re-introduce the JS/CSS split the A-117 root fix removed)."""
     src = _generated_js()
-    assert "enumerable: true, writable: true" in src[src.find("const installValue") :][:600]
+    install = src[src.find("const installValue") :][:1400]
+    assert "enumerable: !!enumerable, writable: false" in install
+    assert "installValue(pluginsFake, String(index), plugin, true);" in src
+    assert "installValue(pluginsFake, plugin.name, plugin, false);" in src
+    assert "installValue(mimeTypesFake, String(index), mime, true);" in src
+    assert "installValue(mimeTypesFake, mime.type, mime, false);" in src
     assert "vvScaleFix" not in src
     assert "VisualViewport.prototype" not in src
 
@@ -1577,6 +1586,44 @@ def test_a134_identity_semantics_of_repeated_reads():
     assert "return Object.create(__memLayer)" in memory_block
     voices_block = src[src.find("// Class 2 fix: a Proxy over the NATIVE getVoices") :][:1100]
     assert "return voiceObjects.slice();" in voices_block
+
+
+def test_a147_plugin_entries_are_non_writable_and_named_entries_hidden():
+    """A-147 (live, plain-Chrome control, Chrome 159): plugin/mime entry
+    descriptors are non-writable (strict write throws TypeError) and ONLY
+    indexed entries are enumerable — named entries ('PDF Viewer',
+    'application/pdf') report enumerable:false, so Object.keys()/JSON list
+    only the numeric indices. The shield made every entry enumerable+writable."""
+    src = _generated_js()
+    block = src[src.find("// 9b. Plugin") : src.find("// 10. Battery")]
+    assert "enumerable: !!enumerable, writable: false" in block
+    assert "installValue(pluginArray[0], '0', mimeObjs[0], true);" in block
+    assert "installValue(pluginArray[0], '1', mimeObjs[1], true);" in block
+    assert "installValue(pluginArray[0], type, mime, false);" in block
+    assert "installValue(plugin, String(index), mime, true);" in block
+    assert "installValue(plugin, mime.type, mime, false);" in block
+    assert "A-147 (live" in block
+
+
+def test_a148_uadata_layer_methods_are_enumerable():
+    """A-148 (live, plain-Chrome control): NavigatorUAData.prototype's
+    getHighEntropyValues/toJSON are ENUMERABLE (descriptor en:true), so
+    `for (const k in navigator.userAgentData)` lists all five members. The
+    shield's layer installed them enumerable:false, so for-in yielded only
+    brands/mobile/platform."""
+    src = _generated_js()
+    ua_block = src[src.find("const nativeUaNdata =") : src.find("// 4. Languages")]
+    assert "defineProperty(uaDataLayer, 'getHighEntropyValues', {" in ua_block or (
+        "defineProperty(uaDataLayer, 'getHighEntropyValues', {{" in ua_block
+    )
+    assert "value: nativeHighEntropy," in ua_block
+    assert "enumerable: true, writable: true" in ua_block
+    assert (
+        "defineProperty(uaDataLayer, 'toJSON', {" in ua_block or "defineProperty(uaDataLayer, 'toJSON', {{" in ua_block
+    )
+    assert "value: nativeUaToJSON," in ua_block
+    assert "A-148 (live" in ua_block
+    assert "enumerable: false, writable: true" not in ua_block
 
 
 def test_a135_navigator_languages_is_frozen():
