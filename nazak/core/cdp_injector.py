@@ -46,6 +46,72 @@ except ImportError:  # pragma: no cover - dependency guard
 
 CHROME_VERSION_RE = re.compile(r"Chrome/\d+(?:\.\d+)*")
 
+# A-138 (live, plain-Chrome control): Chromium does NOT pick the GREASE brand,
+# its version, or the brand order at random.  `GetGreasedUserAgentBrandVersion`
+# and `ShuffleBrandList` in components/embedder_support/user_agent_utils.cc
+# derive all three deterministically from the MAJOR version (the seed):
+#   brand   = "Not" + chars[seed % 11] + "A" + chars[(seed + 1) % 11] + "Brand"
+#   version = ["8", "99", "24"][seed % 3]
+#   order   = six fixed permutations[seed % 6], written back inverted
+#             (`shuffled[order[i]] = items[i]`) over [grease, Chromium, brand]
+# Measured live: Chrome 158 -> Chromium/158, Not.A/Brand/24, Google Chrome/158;
+# Chrome 159 -> Google Chrome/159, Not/A)Brand/8, Chromium/159.  Both match the
+# formula exactly.  The old code hardcoded the 158 shape and generated the
+# grease brand/version randomly, so on Chrome 159 it emitted a brand list and
+# order no real Chrome produces.
+_GREASE_CHARS = (" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_")
+_GREASE_VERSIONS = ("8", "99", "24")
+_GREASE_ORDERS = (
+    (0, 1, 2),
+    (0, 2, 1),
+    (1, 0, 2),
+    (1, 2, 0),
+    (2, 0, 1),
+    (2, 1, 0),
+)
+
+
+def greased_brand_version(major: int) -> tuple[str, str]:
+    """Return Chromium's deterministic GREASE ``(brand, version)`` for a major."""
+    seed = int(major)
+    brand = (
+        "Not"
+        + _GREASE_CHARS[seed % len(_GREASE_CHARS)]
+        + "A"
+        + _GREASE_CHARS[(seed + 1) % len(_GREASE_CHARS)]
+        + "Brand"
+    )
+    return brand, _GREASE_VERSIONS[seed % len(_GREASE_VERSIONS)]
+
+
+def stock_client_hints_brands(
+    version: str, product: str = "Google Chrome", grease: tuple[str, str] | None = None
+) -> list[dict[str, str]]:
+    """Return the brand list stock Chrome emits for ``version``'s major.
+
+    A-138: brand, version AND order derive deterministically from the major
+    (`GetGreasedUserAgentBrandVersion` / `ShuffleBrandList` in Chromium's
+    components/embedder_support/user_agent_utils.cc). ``grease`` is an escape
+    hatch for callers that deliberately pin a pair; the profile path does NOT
+    use it — a stale pair from an older major is a non-native shape.
+    """
+    major_str = str(version or "").split(".")[0]
+    major = int(major_str) if major_str.isdigit() else 0
+    grease_name, grease_version = greased_brand_version(major)
+    if grease is not None:
+        grease_name, grease_version = grease
+    items = [
+        {"brand": grease_name, "version": grease_version},
+        {"brand": "Chromium", "version": str(major)},
+        {"brand": product, "version": str(major)},
+    ]
+    order = _GREASE_ORDERS[major % len(_GREASE_ORDERS)]
+    out: list[dict[str, str] | None] = [None, None, None]
+    for i, pos in enumerate(order):
+        out[pos] = items[i]
+    return [item for item in out if item is not None]
+
+
 # Audit R3-round2 (security + stealth):
 #  * the binding name used to be "__nazak_sync_event" — any page saw a function
 #    whose name identifies the product in a single if. The name is now neutral.
@@ -143,28 +209,36 @@ def build_user_agent_metadata(fp: Any, chrome_version: str) -> dict[str, Any]:
     elif "linux" in pf:
         platform_str = "Linux"
     full = chrome_version or major
-    # Profile grease (any brand that is neither Google Chrome nor Chromium),
-    # preserved exactly as authored; stock fallback mirrors Chrome 158.
-    grease_name, grease_ver = "Not.A/Brand", "24"
-    for entry in getattr(fp, "brands", []) or []:
-        if isinstance(entry, dict):
-            b = str(entry.get("brand", ""))
-            if b and b not in ("Google Chrome", "Chromium"):
-                grease_name = b
-                grease_ver = str(entry.get("version", grease_ver))
-                break
+    # A-138 (live + Chromium source): the stock GREASE brand, its version and
+    # the brand ORDER all derive from the RUNTIME major version. Earlier the
+    # shield honoured a profile-authored grease entry verbatim and combined it
+    # with the new major's order — measured output on Chrome 158 with a
+    # 142-major profile was `Chromium/158, Not?A?Brand/99, Google Chrome/158`,
+    # a shape real Chrome never emits (it reports `Not.A/Brand` "24" for 158).
+    # So when the runtime version is known, the stock list is authoritative;
+    # the profile's brands are used only when no version could be read.
+    if chrome_version:
+        brands = stock_client_hints_brands(chrome_version)
+    else:
+        profile_brands = [
+            {"brand": str(b.get("brand", "")), "version": str(b.get("version", ""))}
+            for b in (getattr(fp, "brands", []) or [])
+            if isinstance(b, dict) and b.get("brand")
+        ]
+        brands = profile_brands or stock_client_hints_brands(f"{major}.0.0.0")
+    grease_name = next(b["brand"] for b in brands if b["brand"] not in ("Google Chrome", "Chromium"))
+    grease_ver = next(b["version"] for b in brands if b["brand"] == grease_name)
     grease_full = grease_ver if grease_ver.count(".") >= 3 else f"{grease_ver}.0.0.0"
+    full_list = [
+        {
+            "brand": b["brand"],
+            "version": (grease_full if b["brand"] == grease_name else full),
+        }
+        for b in brands
+    ]
     return {
-        "brands": [
-            {"brand": "Chromium", "version": major},
-            {"brand": grease_name, "version": grease_ver},
-            {"brand": "Google Chrome", "version": major},
-        ],
-        "fullVersionList": [
-            {"brand": "Chromium", "version": full},
-            {"brand": grease_name, "version": grease_full},
-            {"brand": "Google Chrome", "version": full},
-        ],
+        "brands": brands,
+        "fullVersionList": full_list,
         "platform": platform_str,
         "platformVersion": str(getattr(fp, "platform_version", "19.0.0") or "19.0.0"),
         "architecture": str(getattr(fp, "architecture", "x86")),

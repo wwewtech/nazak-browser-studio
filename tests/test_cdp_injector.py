@@ -59,6 +59,48 @@ def test_build_user_agent_metadata_platform_mapping():
     assert linux["platform"] == "Linux"
 
 
+def test_a138_grease_brand_list_is_major_derived():
+    """A-138 (live, plain-Chrome control + Chromium source): the GREASE brand,
+    its version and the brand ORDER are deterministic functions of the major
+    (`GetGreasedUserAgentBrandVersion` / `ShuffleBrandList` in
+    components/embedder_support/user_agent_utils.cc). Live-measured: Chrome 158
+    -> Chromium/158, Not.A/Brand/24, Google Chrome/158; Chrome 159 ->
+    Google Chrome/159, Not/A)Brand/8, Chromium/159. The generator used to pick
+    the grease brand/version at random and the CDP builder hardcoded the 158
+    shape, so on Chrome 159 the shield emitted a list no real Chrome reports."""
+    from nazak.core.cdp_injector import greased_brand_version, stock_client_hints_brands
+
+    assert greased_brand_version(158) == ("Not.A/Brand", "24")
+    assert greased_brand_version(159) == ("Not/A)Brand", "8")
+    assert greased_brand_version(84) == ("Not;A=Brand", "8")  # Chromium unit-test seed
+
+    b158 = stock_client_hints_brands("158.0.8127.108")
+    assert [b["brand"] for b in b158] == ["Chromium", "Not.A/Brand", "Google Chrome"]
+    assert b158[1]["version"] == "24"
+    b159 = stock_client_hints_brands("159.0.8154.113")
+    assert [b["brand"] for b in b159] == ["Google Chrome", "Not/A)Brand", "Chromium"]
+    assert b159[1] == {"brand": "Not/A)Brand", "version": "8"}
+
+    # Metadata for a known runtime major is the stock list, and the JS shield
+    # (which reads the same builder via _fingerprint_with_runtime_chrome_version)
+    # agrees by construction.
+    from nazak.core.extension_generator import _fingerprint_with_runtime_chrome_version
+    from nazak.models.profile import BrowserProfile
+
+    fp = BrowserProfile(id="a138", name="A138").fingerprint
+    rebuilt = _fingerprint_with_runtime_chrome_version(fp, "159.0.8154.113")
+    assert [b["brand"] for b in rebuilt.brands] == ["Google Chrome", "Not/A)Brand", "Chromium"]
+    assert rebuilt.brands == b159
+
+    # A profile generated for a pool major carries that major's stock shape.
+    from nazak.core.fingerprint_generator import generate_random_fingerprint
+
+    for _ in range(5):
+        gen = generate_random_fingerprint("windows")
+        ua_major = gen.user_agent.split("Chrome/")[1].split(".")[0]
+        assert gen.brands == stock_client_hints_brands(f"{ua_major}.0.0.0"), gen.brands
+
+
 def test_pick_auth_challenge_response_proxy_with_credentials():
     resp = pick_auth_challenge_response("Proxy", "user", "pass")
     assert resp == {"response": "ProvideCredentials", "username": "user", "password": "pass"}

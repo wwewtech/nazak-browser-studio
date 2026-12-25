@@ -1819,11 +1819,18 @@ def test_a71_client_hints_match_stock_chrome_grease_shape():
     Chromium -> Not.A/Brand '24' -> Google Chrome, grease full version
     '24.0.0.0'. The CDP builder used to pin 'Not(A:Brand' '99' last on
     every profile — one greppable constant across the farm, and a shape
-    no current Chrome emits. The builder must synthesise the stock shape
-    and honour a profile-authored grease entry verbatim."""
+    no current Chrome emits.
+
+    A-138 (live + Chromium source): the GREASE brand, its version and the
+    brand ORDER are deterministic functions of the major. So when the runtime
+    version IS known, that stock list is authoritative and a profile's stored
+    grease entry must NOT be spliced into another major's order — measured on
+    Chrome 158 with a 142-major profile the old builder emitted
+    `Chromium/158, Not?A?Brand/99, Google Chrome/158`, which real Chrome never
+    reports. The profile's brands are used only when no version was readable."""
     from types import SimpleNamespace
 
-    from nazak.core.cdp_injector import build_user_agent_metadata
+    from nazak.core.cdp_injector import build_user_agent_metadata, greased_brand_version
 
     fp = SimpleNamespace(
         platform="Win32", platform_version="19.0.0", architecture="x86", bitness="64", model="", mobile=False, brands=[]
@@ -1834,6 +1841,12 @@ def test_a71_client_hints_match_stock_chrome_grease_shape():
     assert meta["fullVersionList"][1] == {"brand": "Not.A/Brand", "version": "24.0.0.0"}
     assert meta["fullVersionList"][0]["version"] == "158.0.8127.108"
 
+    # A-138: stock 159 order is major-derived too.
+    meta159 = build_user_agent_metadata(fp, "159.0.8154.113")
+    assert [b["brand"] for b in meta159["brands"]] == ["Google Chrome", "Not/A)Brand", "Chromium"]
+    assert meta159["brands"][1] == {"brand": "Not/A)Brand", "version": "8"}
+
+    # A-138: a stale profile grease entry must not corrupt a known major's shape.
     custom = SimpleNamespace(
         platform="Win32",
         platform_version="19.0.0",
@@ -1844,8 +1857,18 @@ def test_a71_client_hints_match_stock_chrome_grease_shape():
         brands=[{"brand": "Not.A/Brand", "version": "8"}, {"brand": "Chromium", "version": "158"}],
     )
     meta2 = build_user_agent_metadata(custom, "158.0.0.0")
-    assert meta2["brands"][1] == {"brand": "Not.A/Brand", "version": "8"}
-    assert meta2["fullVersionList"][1]["version"] == "8.0.0.0"
+    assert meta2["brands"][1] == {"brand": "Not.A/Brand", "version": "24"}
+    assert meta2["fullVersionList"][1]["version"] == "24.0.0.0"
+
+    # Unknown version (empty): fall back to the profile's own brand list,
+    # in the profile's own order.
+    meta3 = build_user_agent_metadata(custom, "")
+    assert meta3["brands"] == [{"brand": "Not.A/Brand", "version": "8"}, {"brand": "Chromium", "version": "158"}]
+    assert meta3["fullVersionList"][0]["version"] == "8.0.0.0"
+
+    # The deterministic formula reproduces the two live-measured shapes.
+    assert greased_brand_version(158) == ("Not.A/Brand", "24")
+    assert greased_brand_version(159) == ("Not/A)Brand", "8")
 
 
 def test_a68_uploaders_use_cursor_clicks_not_locator_teleports():

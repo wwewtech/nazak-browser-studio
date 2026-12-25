@@ -661,17 +661,16 @@ def generate_random_fingerprint(
         except Exception:
             pass
 
-    # Anti-detect (audit F-09): the GREASE brand version is keyed to the
-    # browser major version the way real Chrome does it (Not(A:Brand;v=99
-    # belongs to the 1xx series; 12x+ ships v=8/24/99 depending on build).
-    major = int(c_ver) if str(c_ver).isdigit() else 133
-    grease_version = "99" if major < 120 else random.choice(["8", "24", "99"])
-    grease_brand = random.choice(["Not(A:Brand", "Not A(Brand", "Not?A?Brand"])
-    brands = [
-        {"brand": grease_brand, "version": grease_version},
-        {"brand": "Google Chrome", "version": c_ver},
-        {"brand": "Chromium", "version": c_ver},
-    ]
+    # A-138 (live, plain-Chrome control + Chromium source): the GREASE brand,
+    # its version AND the brand order are all deterministic functions of the
+    # major version (`GetGreasedUserAgentBrandVersion` / `ShuffleBrandList` in
+    # components/embedder_support/user_agent_utils.cc).  The old code picked
+    # the brand and version at random, which produced shapes real Chrome never
+    # emits (e.g. `Not/A)Brand/8` at a major where Chrome reports a different
+    # position).  Build the stock list for this major.
+    from .cdp_injector import stock_client_hints_brands
+
+    brands = stock_client_hints_brands(f"{c_ver}.0.0.0")
 
     media_devs = _pick_media_devices()
     battery = _pick_battery()
