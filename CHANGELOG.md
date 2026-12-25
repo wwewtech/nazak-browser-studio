@@ -2,10 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-146
+## Unreleased — A-112…A-148
 
-Suite: **1202 passed, 6 deselected** (1208 collected).
+Suite: **1204 passed, 6 deselected** (1210 collected).
 
+- **A-148 (P2) — `userAgentData`'s methods are enumerable.** Plain Chrome's `NavigatorUAData.prototype` descriptors for `getHighEntropyValues`/`toJSON` are `enumerable: true`, so `for (const k in navigator.userAgentData)` lists all five members. Our layer installed them `enumerable: false`, so for-in yielded only `brands`/`mobile`/`platform`. Fixed.
+- **A-147 (P2) — plugin/mime entry descriptors: non-writable, named entries hidden.** Plain Chrome (live, Chrome 159): `PluginArray`/`Plugin`/`MimeTypeArray` entries are `writable: false` (a strict write throws `TypeError`), and only INDEXED entries are enumerable — named entries (`PDF Viewer`, `application/pdf`) report `enumerable: false`, so `Object.keys()` and `JSON.stringify()` list only numeric indices. The shield made every entry enumerable+writable (10 keys instead of 5; strict writes succeeded). `installValue` now takes the enumerability flag and always installs `writable: false`.
 - **A-146 (P2) — plugin collection methods keep native argument validation.** `PluginArray`/`Plugin`/`MimeTypeArray` `item()`/`namedItem()` are Web IDL methods with a required argument: plain Chrome throws `TypeError: 1 argument required, but only 0 present.` for a no-arg call and `item(-1)` returns `null` (unsigned long conversion). The shield returned `collection[0]` for a no-arg call and clamped `-1` to `0`. The traps now run the native method on a REAL receiver first (native validation) and then answer from the synthetic collection with a proper unsigned index.
 - **A-145 (P2) — direct native-prototype accessor calls answer our instances.** A detector can call the native interface prototype accessor/method with the spoofed instance as receiver (`Object.getOwnPropertyDescriptor(NavigatorUAData.prototype, 'brands').get.call(navigator.userAgentData)`). Plain Chrome answers the value; our slot-less synthetic instance made the untouched native accessor throw `Illegal invocation`. The shield now registers every native-like layer and wraps the DECLARING native prototype's accessors/methods in guarded Proxies: our layer receivers route to the layer's own getters, foreign receivers keep the native path (still throwing the native TypeError — real host objects unaffected). Covers `NavigatorUAData`, `NetworkInformation`, `BatteryManager`, `MediaDeviceInfo`/`InputDeviceInfo`, `SpeechSynthesisVoice`, `GeolocationCoordinates`/`GeolocationPosition`, `GPUAdapterInfo`, `PermissionStatus`, the plugin/mime collections, `TextMetrics`, and `performance.memory`'s `MemoryInfo` prototype.
 

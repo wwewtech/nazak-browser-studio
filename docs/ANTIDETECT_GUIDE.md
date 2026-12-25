@@ -80,7 +80,7 @@ identity. Below is what is spoofed and the class of detector it answers.
 | `getBattery()` | Profile state on a real `BatteryManager` prototype | |
 | `queryLocalFonts()` | Per-profile font pool (24–42 realistic families) | Missing families are backed by a real sibling font through `@font-face src: local(...)`, so the rendering agrees with the claim |
 | `speechSynthesis.getVoices()` | Platform voice pool (8–12 on Windows) | Real `SpeechSynthesisVoice` shape, no own properties |
-| `navigator.plugins` / `mimeTypes` | Desktop-Chrome shape (5 PDF entries, 2 unique top-level mimes) | Native-backed intermediate prototypes; live identity assertions prove the shield installed rather than silently falling back to the host |
+| `navigator.plugins` / `mimeTypes` | Desktop-Chrome shape (5 PDF entries, 2 unique top-level mimes) | Native-backed intermediate prototypes; live identity assertions prove the shield installed rather than silently falling back to the host; entries are non-writable and only indexed entries are enumerable (A-147), and `item()`/`namedItem()` keep native argument validation (A-146) |
 | `getCurrentPosition()` / `watchPosition()` | Profile coordinates on real `GeolocationPosition`/`GeolocationCoordinates` layers | Fresh position per call, `toJSON()` in IDL order (A-128), `timestamp` frozen per position (A-132); own properties none |
 
 ### Geometry, time, network
@@ -122,6 +122,11 @@ Measured Web API hooks use a **Proxy over the native function** rather than a pl
   getters, foreign receivers keep the native path and still throw the native TypeError
   (real host objects work unchanged). Plugin collection methods keep native argument
   validation (`item()` with no argument throws like the Web IDL method; A-146);
+- A-147: plugin/mime entries are `writable: false` and only indexed entries are
+  enumerable — `Object.keys(navigator.plugins)` is `["0"…"4"]` and `JSON.stringify` lists
+  only numeric indices (named entries such as `PDF Viewer` are hidden from enumeration);
+- A-148: `userAgentData`'s `getHighEntropyValues`/`toJSON` are enumerable, so
+  `for (const k in navigator.userAgentData)` yields all five members;
 - our own frames are spliced out of error stacks; the deeper capture needed for
   that cleanup is scoped by `try/finally`, so the page-visible
   `Error.stackTraceLimit` is restored on success and failure. A custom
