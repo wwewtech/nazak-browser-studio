@@ -1589,6 +1589,59 @@ def test_a135_navigator_languages_is_frozen():
     assert "A-135 (live" in block
 
 
+def test_a146_plugin_collection_methods_keep_native_validation():
+    """A-146 (live, plain-Chrome control): PluginArray/Plugin/MimeTypeArray's
+    item() and namedItem() are Web IDL methods with a REQUIRED argument —
+    plain Chrome throws `TypeError: 1 argument required, but only 0 present.`
+    and item(-1) returns null (unsigned long conversion). The shield returned
+    collection[0] for a no-arg call and clamped -1 to 0. The traps must run
+    the native method on a REAL receiver first (native validation) and then
+    answer from the synthetic collection with a proper unsigned index."""
+    src = _generated_js()
+    block = src[src.find("// 9b. Plugin") : src.find("// 10. Battery")]
+    assert "const toCollectionIndex = function(v)" in block
+    assert "__nativeCache.reflectApply(target, nativeReceiver, args);" in block
+    assert "const index = args.length ? Math.max(0, Math.trunc(Number(args[0]) || 0)) : 0;" not in block
+    assert "return collection[toCollectionIndex(args[0])] || null;" in block
+    assert "__nativeCache.reflectApply(target, nativePluginArray[0], args);" in block
+    assert "A-146 (live" in block
+
+
+def test_a145_native_prototype_accessors_answer_our_instances():
+    """A-145 (live, plain-Chrome control): a detector can call the NATIVE
+    interface prototype accessor/method with the spoofed instance as receiver
+    (`Object.getOwnPropertyDescriptor(NavigatorUAData.prototype, 'brands').get
+    .call(navigator.userAgentData)`). Plain Chrome answers the value; our
+    synthetic instance threw TypeError (Illegal invocation) because it has no
+    native internal slots. The shield now wraps the declaring native
+    prototype's descriptors in guarded Proxies that route OUR layer receivers
+    to the layer's own getters and leave foreign receivers on the native path
+    (which still throws; real host objects keep working)."""
+    src = _generated_js()
+    helper = src[src.find("const __nativeLikeLayers = new WeakSet();") : src.find("const __replaceGetterWithProxy")]
+    assert "const __nativeLikeLayers = new WeakSet();" in helper
+    assert "const __guardNativeProto = function(baseProto, key)" in helper
+    assert "__nativeLikeLayers.add(layer)" in src, "each native-like layer must be registered (A-145)"
+    assert "if (l && __nativeLikeLayers.has(l))" in helper
+    assert "__nativeCache.reflectApply(ld.get, thisArg, args)" in helper, (
+        "the guarded getter must route our receivers to the layer getter (A-145)"
+    )
+    assert "__nativeCache.reflectApply(target, thisArg, args)" in helper, (
+        "foreign receivers must keep the native path (A-145)"
+    )
+    assert "A-145 (live" in src
+    # uaData and memory layers are registered + guarded too.
+    ua_block = src[src.find("const uaDataLayer = Object.create(uaDataProto)") : src.find("// 4. Languages")]
+    assert "__nativeLikeLayers.add(uaDataLayer)" in ua_block
+    assert "__guardNativeProto(uaDataProto, k)" in ua_block
+    memory_block = src[src.find("// 19c. performance.memory coherence") :][:6200]
+    assert "__nativeLikeLayers.add(layer)" in memory_block
+    assert "__guardNativeProto(proto, k)" in memory_block
+    # Guarded accessors keep native function shape (Proxy over the native).
+    assert "__redirectToString(guardedGet, nativeGet)" in helper
+    assert "__proxyTargets.set(guardedFn, nativeFn)" in helper
+
+
 def test_a133_adapter_info_lives_on_the_prototype_and_is_stable():
     """A-133 (live, plain-Chrome control): plain Chrome's GPUAdapter has NO
     own properties (`info` is a getter on GPUAdapter.prototype) and

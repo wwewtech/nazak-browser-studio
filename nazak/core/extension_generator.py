@@ -365,12 +365,20 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     //
     // The helper builds an instance whose values live on an INTERMEDIATE
     // prototype layer: the instance itself has no own properties, and the
-    // native prototypes are never touched (so host objects keep working).
+    // native prototypes are never replaced (so host objects keep working).
+    // A-145: the DECLARING native prototype's accessors ARE wrapped in guarded
+    // Proxies (see __guardNativeProto) so a detector calling the native getter
+    // directly with our instance as receiver gets the value instead of the
+    // Illegal invocation the untouched native accessor throws on a slot-less
+    // synthetic instance; foreign receivers still hit the native TypeError.
     // A-50: use the corresponding NATIVE getter as the Proxy target.  The old
     // makeNative(function...) left a constructible getter named "get name"
     // with an own prototype even though String(fn) looked native.
     const __makeNativeLike = function(baseProto, values, extraProps) {{
         const layer = Object.create(baseProto || Object.prototype);
+        // A-145: register the layer so __guardNativeProto can route direct
+        // native-accessor calls on our instances to the layer's own getters.
+        try {{ __nativeLikeLayers.add(layer); }} catch(e) {{}}
         // A-89: optional data properties (e.g. a working toJSON) installed
         // verbatim on the layer — previously silently ignored.
         if (extraProps && typeof extraProps === 'object') {{
@@ -498,8 +506,19 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             try {{
                 const et = new EventTarget();
                 Object.setPrototypeOf(et, layer);
+                // A-145: guard the native accessors/methods for this layer's
+                // object before returning it.
+                Object.keys(values).forEach(function(k) {{ __guardNativeProto(baseProto, k); }});
+                if (extraProps && typeof extraProps === 'object') {{
+                    Object.keys(extraProps).forEach(function(k) {{ __guardNativeProto(baseProto, k); }});
+                }}
                 return et;
             }} catch(e) {{}}
+        }}
+        // A-145: guard the native accessors/methods for this layer's object.
+        Object.keys(values).forEach(function(k) {{ __guardNativeProto(baseProto, k); }});
+        if (extraProps && typeof extraProps === 'object') {{
+            Object.keys(extraProps).forEach(function(k) {{ __guardNativeProto(baseProto, k); }});
         }}
         return Object.create(layer);
     }};
@@ -676,6 +695,103 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     const __toStringRedirects = new WeakMap();
     const __redirectToString = function(proxyObj, originalObj) {{
         __toStringRedirects.set(proxyObj, originalObj);
+    }};
+
+    // A-145 (live, plain-Chrome control): a detector can call the NATIVE
+    // interface prototype descriptor's getter/method with the spoofed
+    // instance as receiver —
+    // `Object.getOwnPropertyDescriptor(NavigatorUAData.prototype, 'brands')
+    //    .get.call(navigator.userAgentData)`.
+    // Plain Chrome answers the value; on our synthetic instance the untouched
+    // native accessor threw TypeError (Illegal invocation), because the
+    // synthetic instance has no native internal slots. Fix WITHOUT removing
+    // the existing intermediate layer (A-120 stays an accepted subtle tell):
+    // every layer created by __makeNativeLike / the uaData/memory builders is
+    // recorded in __nativeLikeLayers, and the DECLARING native prototype's
+    // descriptor is wrapped in a guarded Proxy. The guard checks whether the
+    // receiver's immediate prototype is one of our layers; if so it forwards
+    // to that layer's own getter/method (per-instance values), otherwise it
+    // falls through to the native accessor — real host objects keep working
+    // and foreign receivers still throw the native TypeError.
+    const __nativeLikeLayers = new WeakSet();
+    const __patchedProtoKeys = new WeakMap();
+    const __guardNativeProto = function(baseProto, key) {{
+        try {{
+            if (!baseProto || baseProto === Object.prototype) return;
+            let host = baseProto;
+            let desc = null;
+            for (let i = 0; i < 50 && host && host !== Object.prototype && !desc; i++) {{
+                desc = Object.getOwnPropertyDescriptor(host, key);
+                if (!desc) host = Object.getPrototypeOf(host);
+            }}
+            if (!desc || !host) return;
+            let seen = __patchedProtoKeys.get(host);
+            if (seen && seen.has(key)) return;
+            if (!seen) {{
+                seen = new Set();
+                __patchedProtoKeys.set(host, seen);
+            }}
+            const layerFor = function(thisArg) {{
+                const l = (thisArg && typeof thisArg === 'object') ? Object.getPrototypeOf(thisArg) : null;
+                if (l && __nativeLikeLayers.has(l)) {{
+                    const ld = Object.getOwnPropertyDescriptor(l, key);
+                    if (ld) return ld;
+                }}
+                return null;
+            }};
+            if (desc.get) {{
+                const nativeGet = desc.get;
+                const guardedGet = new Proxy(nativeGet, __stripProxyFromErrors({{
+                    apply: function(target, thisArg, args) {{
+                        const ld = layerFor(thisArg);
+                        if (ld && ld.get) return __nativeCache.reflectApply(ld.get, thisArg, args);
+                        return __nativeCache.reflectApply(target, thisArg, args);
+                    }}
+                }}));
+                __proxyTargets.set(guardedGet, nativeGet);
+                __proxyOfTarget.set(nativeGet, guardedGet);
+                __redirectToString(guardedGet, nativeGet);
+                let guardedSet = desc.set;
+                if (desc.set) {{
+                    const nativeSet = desc.set;
+                    guardedSet = new Proxy(nativeSet, __stripProxyFromErrors({{
+                        apply: function(target, thisArg, args) {{
+                            const ld = layerFor(thisArg);
+                            if (ld && ld.set) return __nativeCache.reflectApply(ld.set, thisArg, args);
+                            return __nativeCache.reflectApply(target, thisArg, args);
+                        }}
+                    }}));
+                    __proxyTargets.set(guardedSet, nativeSet);
+                    __proxyOfTarget.set(nativeSet, guardedSet);
+                    __redirectToString(guardedSet, nativeSet);
+                }}
+                Object.defineProperty(host, key, {{
+                    get: guardedGet, set: guardedSet,
+                    configurable: true, enumerable: desc.enumerable
+                }});
+            }} else if (typeof desc.value === 'function') {{
+                const nativeFn = desc.value;
+                const guardedFn = new Proxy(nativeFn, __stripProxyFromErrors({{
+                    apply: function(target, thisArg, args) {{
+                        const ld = layerFor(thisArg);
+                        if (ld && typeof ld.value === 'function') {{
+                            return __nativeCache.reflectApply(ld.value, thisArg, args);
+                        }}
+                        return __nativeCache.reflectApply(target, thisArg, args);
+                    }}
+                }}));
+                __proxyTargets.set(guardedFn, nativeFn);
+                __proxyOfTarget.set(nativeFn, guardedFn);
+                __redirectToString(guardedFn, nativeFn);
+                Object.defineProperty(host, key, {{
+                    value: guardedFn, writable: desc.writable,
+                    configurable: true, enumerable: desc.enumerable
+                }});
+            }} else {{
+                return;
+            }}
+            seen.add(key);
+        }} catch(e) {{}}
     }};
 
     // Replace obj[prop] (a METHOD) with a Proxy over the NATIVE function.
@@ -901,6 +1017,9 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // prototype stays in the chain, and the accessors keep their native
         // shape (Proxy over the native getter where one exists).
         const uaDataLayer = Object.create(uaDataProto);
+        // A-145: register the layer so direct native-accessor calls on our
+        // instances route to the layer's own getters.
+        try {{ __nativeLikeLayers.add(uaDataLayer); }} catch(e) {{}}
         // A-134 (live, plain-Chrome control): plain Chrome returns a FRESH
         // NavigatorUAData object per `navigator.userAgentData` read
         // (`navigator.userAgentData === navigator.userAgentData` is false; 3
@@ -1038,6 +1157,12 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
         }}
         __defineNav('userAgentData', function() {{ return makeUaData(); }}, true);
+        // A-145: guard the native NavigatorUAData accessors/methods so a
+        // detector calling them directly with our instance as receiver gets
+        // the value instead of Illegal invocation.
+        ['brands', 'mobile', 'platform', 'getHighEntropyValues', 'toJSON'].forEach(function(k) {{
+            __guardNativeProto(uaDataProto, k);
+        }});
     }} catch(e) {{}}
 
     // 4. Languages & Locale
@@ -1596,6 +1721,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             const nativeMimeTypeArray = navigator.mimeTypes;
             const makeLayer = function(base, descriptors) {{
                 const layer = Object.create(base);
+                // A-145: register the layer so a direct native-getter/method
+                // call with our instance as receiver is routed here instead of
+                // throwing Illegal invocation.
+                try {{ __nativeLikeLayers.add(layer); }} catch(e) {{}}
                 Object.defineProperties(layer, descriptors);
                 return layer;
             }};
@@ -1631,9 +1760,21 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }});
             }};
 
-            // Methods use native functions as Proxy targets.  The trap calls
-            // the original on a real receiver for brand/argument validation,
-            // then returns only our synthetic collection's result.
+            // A-146 (live, plain-Chrome control): the collection methods must
+            // keep the NATIVE argument validation. Plain Chrome throws
+            // `TypeError: 1 argument required, but only 0 present.` for
+            // item()/namedItem() with no argument, and item(-1) returns null
+            // (unsigned long conversion); the shield returned collection[0]
+            // in both cases. Let the native method run first on a REAL
+            // receiver — it validates the arguments (and throws the native
+            // TypeError) — then answer from the synthetic collection.
+            const toCollectionIndex = function(v) {{
+                let n = Number(v);
+                if (!isFinite(n)) n = 0;
+                n = Math.trunc(n);
+                n = ((n % 4294967296) + 4294967296) % 4294967296;
+                return n;
+            }};
             const installCollectionMethod = function(layer, name, nativeReceiver, collection) {{
                 const base = collection === pluginArray ? PluginArray.prototype : MimeTypeArray.prototype;
                 Object.defineProperty(layer, name, {{
@@ -1643,14 +1784,16 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     apply: function(target, thisArg, args) {{
                         const valid = Object.getPrototypeOf(thisArg) === layer;
                         if (!valid) return __nativeCache.reflectApply(target, thisArg, args);
-                        const index = args.length ? Math.max(0, Math.trunc(Number(args[0]) || 0)) : 0;
-                        if (name === 'item') return collection[index] || null;
+                        // native argument validation + native-brand receiver check
+                        __nativeCache.reflectApply(target, nativeReceiver, args);
+                        if (name === 'item') {{
+                            return collection[toCollectionIndex(args[0])] || null;
+                        }}
                         if (name === 'namedItem') {{
                             return collection.find(function(entry) {{
                                 return entry.name === String(args[0]) || entry.type === String(args[0]);
                             }}) || null;
                         }}
-                        __nativeCache.reflectApply(target, nativeReceiver, args);
                         return undefined;
                     }}
                 }});
@@ -1707,7 +1850,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     apply: function(target, thisArg, args) {{
                         const mimes = pluginMimes.get(thisArg);
                         if (!mimes) return __nativeCache.reflectApply(target, thisArg, args);
-                        if (name === 'item') return mimes[Math.max(0, Math.trunc(Number(args[0]) || 0))] || null;
+                        // A-146: native argument validation + brand check on a
+                        // REAL Plugin receiver (0 args throws TypeError).
+                        __nativeCache.reflectApply(target, nativePluginArray[0], args);
+                        if (name === 'item') return mimes[toCollectionIndex(args[0])] || null;
                         return mimes.find(function(m) {{ return m.type === String(args[0]); }}) || null;
                     }}
                 }});
@@ -1772,6 +1918,24 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }});
             __replaceGetterWithProxy(Navigator.prototype, 'plugins', pluginsFake);
             __replaceGetterWithProxy(Navigator.prototype, 'mimeTypes', mimeTypesFake);
+            // A-145 (live, plain-Chrome control): a detector calling the native
+            // PluginArray/Plugin/MimeTypeArray/MimeType accessors/methods
+            // directly with our collection as receiver got Illegal invocation
+            // (plain: values). Guard those native prototypes too. mimeLayer and
+            // pluginLayer are shared by every entry, so the guard routes by
+            // layer identity via the WeakMap lookups already in the getters.
+            ['length', 'item', 'namedItem', 'refresh'].forEach(function(k) {{
+                __guardNativeProto(PluginArray.prototype, k);
+            }});
+            ['length', 'item', 'namedItem'].forEach(function(k) {{
+                __guardNativeProto(MimeTypeArray.prototype, k);
+            }});
+            ['name', 'filename', 'description', 'length', 'item', 'namedItem'].forEach(function(k) {{
+                __guardNativeProto(Plugin.prototype, k);
+            }});
+            ['type', 'suffixes', 'description', 'enabledPlugin'].forEach(function(k) {{
+                __guardNativeProto(MimeType.prototype, k);
+            }});
         }}
     }} catch(e) {{}}
 
@@ -3050,6 +3214,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         try {{
                             const adjustedWidth = metrics.width + textJitter(args[0]);
                             const layer = Object.create(Object.getPrototypeOf(metrics));
+                            // A-145: register the layer so a direct
+                            // TextMetrics.prototype getter call with our
+                            // instance as receiver returns the value instead of
+                            // Illegal invocation (plain Chrome answers).
+                            try {{ __nativeLikeLayers.add(layer); }} catch(err) {{}}
                             const fields = ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight',
                                 'fontBoundingBoxAscent', 'fontBoundingBoxDescent',
                                 'actualBoundingBoxAscent', 'actualBoundingBoxDescent'];
@@ -3059,6 +3228,9 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                                         get: function() {{ return f === 'width' ? adjustedWidth : metrics[f]; }},
                                         configurable: true, enumerable: true
                                     }});
+                                    if (typeof TextMetrics !== 'undefined' && TextMetrics.prototype) {{
+                                        __guardNativeProto(TextMetrics.prototype, f);
+                                    }}
                                 }} catch(err) {{}}
                             }});
                             return Object.create(layer);
@@ -3474,6 +3646,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     if (!__memLayer) {{
                         const proto = Object.getPrototypeOf(native);
                         const layer = Object.create(proto);
+                        // A-145: register the shared layer so a detector calling
+                        // the native MemoryInfo field getters directly with our
+                        // instance as receiver gets the scaled value instead of
+                        // Illegal invocation.
+                        try {{ __nativeLikeLayers.add(layer); }} catch(e) {{}}
                         ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit'].forEach(function(k) {{
                             try {{
                                 const nativeFieldDesc = Object.getOwnPropertyDescriptor(proto, k);
@@ -3501,6 +3678,10 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                                     get: fieldGetter,
                                     configurable: true, enumerable: true
                                 }});
+                                // A-145: patch the native hidden MemoryInfo
+                                // prototype descriptor so a direct getter call
+                                // on our instance routes to this layer.
+                                __guardNativeProto(proto, k);
                             }} catch(e) {{}}
                         }});
                         __memLayer = layer;
