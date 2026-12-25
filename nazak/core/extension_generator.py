@@ -870,11 +870,16 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // b1 === b2 false, b1[0] === b2[0] false). getHighEntropyValues() and
         // toJSON() likewise return fresh arrays/elements. The shield shared
         // ONE mutable brandsData array (pushing into it changed the next
-        // read: measured 3 → 4). Build a frozen copy per read.
-        const makeBrands = function() {{
-            return Object.freeze(brandsData.map(function(b) {{
+        // read: measured 3 → 4). Build a fresh copy per read.
+        // A-140 (live, plain-Chrome control): ONLY the sync getter's array is
+        // frozen — the HEV and toJSON brands arrays are fresh but NOT frozen
+        // (plain: isFrozen false, push succeeds on both). Freezing all three
+        // was itself a tell.
+        const makeBrands = function(frozen) {{
+            const arr = brandsData.map(function(b) {{
                 return {{ brand: b.brand, version: b.version }};
-            }}));
+            }});
+            return frozen ? Object.freeze(arr) : arr;
         }};
         // Hunt A-18: the uaData object must be a real UAData instance — a
         // plain object has Object.prototype's methods, while the real one
@@ -946,7 +951,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }});
             }}
         }};
-        __defineUADataGetter('brands', makeBrands);
+        __defineUADataGetter('brands', function() {{ return makeBrands(true); }});
         __defineUADataGetter('mobile', {str(fp.mobile).lower()});
         __defineUADataGetter('platform', {ch_platform_json});
         // The instance itself carries NO own properties (A-54).
@@ -980,10 +985,9 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                             platformVersion: {platform_version_json},
                             uaFullVersion: {ua_full_version_json},
                             fullVersionList: {full_version_list_json},
-                            fullVersion: {ua_full_version_json},
                             wow64: false,
                             formFactors: ['Desktop'],
-                            brands: makeBrands(),
+                            brands: makeBrands(false),
                             mobile: {str(fp.mobile).lower()},
                             platform: {ch_platform_json}
                         }};
@@ -1029,7 +1033,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         return __nativeCache.reflectApply(target, thisArg, args);
                     }}
                     __nativeCache.reflectApply(target, nativeUaNdata, args);
-                    return {{ brands: makeBrands(), mobile: {str(fp.mobile).lower()}, platform: {ch_platform_json} }};
+                    return {{ brands: makeBrands(false), mobile: {str(fp.mobile).lower()}, platform: {ch_platform_json} }};
                 }}
             }});
         }}

@@ -1485,14 +1485,34 @@ def test_a136_brands_are_fresh_and_frozen_per_read():
     (isFrozen true, push throws, b1 === b2 false, b1[0] === b2[0] false);
     getHighEntropyValues().brands and toJSON().brands are fresh too. The
     shield shared ONE mutable brandsData array (pushing into it changed the
-    next read: measured 3 findElement -> 4). Build a frozen copy per read."""
+    next read: measured 3 findElement -> 4). Build a fresh copy per read.
+    A-140: only the sync getter's array is frozen; HEV/toJSON arrays are
+    fresh but mutable, exactly like plain Chrome."""
     src = _generated_js()
     block = src[src.find("// 3. User-Agent Data") : src.find("// 4. Languages")]
-    assert "const makeBrands = function()" in block
-    assert "Object.freeze(brandsData.map(function(b)" in block
-    assert "__defineUADataGetter('brands', makeBrands)" in block
-    assert "brands: makeBrands()" in src
+    assert "const makeBrands = function(frozen)" in block
+    assert "return frozen ? Object.freeze(arr) : arr;" in block
+    assert "__defineUADataGetter('brands', function() { return makeBrands(true); })" in block
+    assert "brands: makeBrands(false)" in src
     assert "brands: brandsData" not in src
+
+
+def test_a140_only_the_sync_brands_array_is_frozen():
+    """A-140 (live, plain-Chrome control, Chrome 159): ONLY the sync
+    `navigator.userAgentData.brands` array is frozen. The brands arrays from
+    getHighEntropyValues() and toJSON() are fresh but NOT frozen (`push`
+    succeeds on both in plain Chrome); the shield froze all three."""
+    src = _generated_js()
+    block = src[src.find("// 3. User-Agent Data") : src.find("// 4. Languages")]
+    assert "makeBrands(true)" in block
+    hev_start = src.find("Object.defineProperty(uaDataLayer, 'getHighEntropyValues'")
+    hev_end = src.find("Object.defineProperty(uaDataLayer, 'toJSON'", hev_start)
+    hook = src[hev_start:hev_end]
+    assert "brands: makeBrands(false)" in hook
+    json_start = src.find("Object.defineProperty(uaDataLayer, 'toJSON'")
+    json_end = src.find("__defineNav('userAgentData'", json_start)
+    to_json = src[json_start:json_end]
+    assert "brands: makeBrands(false)" in to_json
 
 
 def test_a137_high_entropy_values_always_include_low_entropy_members():
@@ -1512,6 +1532,31 @@ def test_a137_high_entropy_values_always_include_low_entropy_members():
     assert "Object.keys(all).sort().forEach" in hook, (
         "the result keys must follow the native alphabetical order (A-137)"
     )
+
+
+def test_a139_get_high_entropy_values_has_no_fabricated_full_version():
+    """A-139 (live, plain-Chrome control, Chrome 159): `fullVersion` is NOT a
+    UA-CH hint. Requesting it plainly returns only the low-entropy members;
+    the shield's hint table carried a fabricated `fullVersion` and returned it
+    for ['fullVersion'] and for the all-hints request. The table must match
+    the real hint set: architecture, bitness, model, platformVersion,
+    uaFullVersion, fullVersionList, wow64, formFactors."""
+    src = _generated_js()
+    start = src.find("Object.defineProperty(uaDataLayer, 'getHighEntropyValues'")
+    end = src.find("Object.defineProperty(uaDataLayer, 'toJSON'", start)
+    hook = src[start:end]
+    assert "fullVersion:" not in hook
+    for hint in (
+        "architecture:",
+        "bitness:",
+        "model:",
+        "platformVersion:",
+        "uaFullVersion:",
+        "fullVersionList:",
+        "wow64:",
+        "formFactors:",
+    ):
+        assert hint in hook, f"missing real hint {hint}"
 
 
 def test_a134_identity_semantics_of_repeated_reads():
