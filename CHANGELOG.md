@@ -2,9 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-140
+## Unreleased — A-112…A-146
 
-Suite: **1200 passed, 6 deselected** (1206 collected).
+Suite: **1202 passed, 6 deselected** (1208 collected).
+
+- **A-146 (P2) — plugin collection methods keep native argument validation.** `PluginArray`/`Plugin`/`MimeTypeArray` `item()`/`namedItem()` are Web IDL methods with a required argument: plain Chrome throws `TypeError: 1 argument required, but only 0 present.` for a no-arg call and `item(-1)` returns `null` (unsigned long conversion). The shield returned `collection[0]` for a no-arg call and clamped `-1` to `0`. The traps now run the native method on a REAL receiver first (native validation) and then answer from the synthetic collection with a proper unsigned index.
+- **A-145 (P2) — direct native-prototype accessor calls answer our instances.** A detector can call the native interface prototype accessor/method with the spoofed instance as receiver (`Object.getOwnPropertyDescriptor(NavigatorUAData.prototype, 'brands').get.call(navigator.userAgentData)`). Plain Chrome answers the value; our slot-less synthetic instance made the untouched native accessor throw `Illegal invocation`. The shield now registers every native-like layer and wraps the DECLARING native prototype's accessors/methods in guarded Proxies: our layer receivers route to the layer's own getters, foreign receivers keep the native path (still throwing the native TypeError — real host objects unaffected). Covers `NavigatorUAData`, `NetworkInformation`, `BatteryManager`, `MediaDeviceInfo`/`InputDeviceInfo`, `SpeechSynthesisVoice`, `GeolocationCoordinates`/`GeolocationPosition`, `GPUAdapterInfo`, `PermissionStatus`, the plugin/mime collections, `TextMetrics`, and `performance.memory`'s `MemoryInfo` prototype.
 
 - **A-140 (P2) — only the sync `userAgentData.brands` array is frozen.** Live probe on plain Chrome 159: the sync getter's `brands` is frozen (`push` throws), but the `brands` arrays returned by `getHighEntropyValues()` and `toJSON()` are fresh yet NOT frozen (`push` succeeds on both). Our A-136 fix froze all three, which was itself a tell. Now only the sync getter's array is frozen.
 - **A-139 (P2) — fabricated `fullVersion` hint in `getHighEntropyValues()`.** `fullVersion` is not a UA-CH hint: plain Chrome ignores `getHighEntropyValues(['fullVersion'])` and returns only the low-entropy members, and the all-hints list has no `fullVersion` key. The shield's hint table carried a fabricated `fullVersion` (and returned it for that request). Removed — the table now matches the real hint set: architecture, bitness, model, platformVersion, uaFullVersion, fullVersionList, wow64, formFactors.

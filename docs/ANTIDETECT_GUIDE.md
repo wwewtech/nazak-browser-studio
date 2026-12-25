@@ -115,6 +115,13 @@ Measured Web API hooks use a **Proxy over the native function** rather than a pl
   (A-131);
 - the function's shape (own keys, extendability, `toString()`) stays that of the real
   native — a proxied API answers `toString()` with the **exact original signature**;
+- A-145: a detector may call the native interface prototype accessor directly with the
+  synthetic instance as receiver (`getOwnPropertyDescriptor(NavigatorUAData.prototype,
+  'brands').get.call(navigator.userAgentData)`). The declaring native prototype's
+  descriptors are wrapped in guarded Proxies: our layer receivers route to the layer's own
+  getters, foreign receivers keep the native path and still throw the native TypeError
+  (real host objects work unchanged). Plugin collection methods keep native argument
+  validation (`item()` with no argument throws like the Web IDL method; A-146);
 - our own frames are spliced out of error stacks; the deeper capture needed for
   that cleanup is scoped by `try/finally`, so the page-visible
   `Error.stackTraceLimit` is restored on success and failure. A custom
