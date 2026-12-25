@@ -18,6 +18,7 @@ Scope: fresh GitHub research (rebrowser detector wave Oct 2026, agent-traffic-an
 
 - Stack hygiene probe (shielded page): `navigator.userAgent`, `Screen.width`, `Intl…resolvedOptions`, `navigator.plugins.item` illegal-invocation stacks contain no injected-source frames; custom `prepareStackTrace` keeps the native CallSite[] type.
 - Stock Chrome 158 brands shape (feeds A-71): `Chromium 158 → Not.A/Brand "24" → Google Chrome`, grease full version `24.0.0.0`.
+- Stock Chrome 159 brands shape (feeds A-138): `Google Chrome 159 → Not/A)Brand "8" → Chromium` — the brand list is deterministic per major (`GetGreasedUserAgentBrandVersion` / `ShuffleBrandList`), not random and not fixed to the 158 shape.
 
 ## Backlog (known, deliberately not changed this round)
 

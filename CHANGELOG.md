@@ -2,9 +2,11 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-137
+## Unreleased — A-112…A-138
 
-Suite: **1197 passed, 6 deselected** (1203 collected).
+Suite: **1198 passed, 6 deselected** (1204 collected).
+
+- **A-138 (P1) — GREASE brand list is derived from the major version, not random.** Chromium derives the GREASE brand name, its version AND the brand order deterministically from the major (`GetGreasedUserAgentBrandVersion` / `ShuffleBrandList` in `components/embedder_support/user_agent_utils.cc`). Live-measured: Chrome 158 reports `Chromium/158, Not.A/Brand/24, Google Chrome/158`; Chrome 159 reports `Google Chrome/159, Not/A)Brand/8, Chromium/159`. The generator picked the grease brand and version at random, and the CDP builder hardcoded the 158 shape — so on the real Chrome 159 binary the shield emitted a brand list and order no Chrome produces, and a profile's stale grease entry could be spliced into a different major's order. Now both the profile generator and the CDP/JS surfaces use the major-derived stock list; a known runtime major is authoritative, and the profile's brands are used only when no version could be read.
 
 - **A-137 (P1) — `getHighEntropyValues()` includes the low-entropy members in native key order.** Plain Chrome 158 always returns `brands`/`mobile`/`platform` plus the requested hints, with keys in a fixed alphabetical order (`architecture,bitness,brands,formFactors,fullVersionList,mobile,model,platform,platformVersion,uaFullVersion,wow64`) — not the request order. The shield returned ONLY the requested hints: a caller reading `values.brands` after `getHighEntropyValues(['architecture'])` got `undefined` (and `[]` returned `{}`). Now the low-entropy set is always present and the keys are alphabetical.
 - **A-136 (P2) — `userAgentData.brands` is a fresh frozen array per read.** Plain Chrome returns a fresh, frozen `brands` array of fresh element objects on every read (`isFrozen` true, `push` throws, `b1 === b2` false, `b1[0] === b2[0]` false); `getHighEntropyValues().brands` and `toJSON().brands` are fresh too. The shield shared one mutable array (pushing into it changed the next read). Now built per read and frozen.

@@ -55,7 +55,7 @@ identity. Below is what is spoofed and the class of detector it answers.
 
 | Surface | Spoofed as | Notes |
 |---|---|---|
-| `navigator.userAgent` + Client Hints | Real running Chrome version, profile OS | The UA, `brands`, `uaFullVersion` and the `Sec-CH-UA` **HTTP headers** all agree (measured); `getHighEntropyValues()` always includes `brands`/`mobile`/`platform` with keys in the native alphabetical order (A-137); `userAgentData`/`brands` are fresh per read, `brands` frozen (A-134/A-136) |
+| `navigator.userAgent` + Client Hints | Real running Chrome version, profile OS | The UA, `brands`, `uaFullVersion` and the `Sec-CH-UA` **HTTP headers** all agree (measured); GREASE brand/version/order derived from the major (A-138); `getHighEntropyValues()` always includes `brands`/`mobile`/`platform` with keys in the native alphabetical order (A-137); `userAgentData`/`brands` are fresh per read, `brands` frozen (A-134/A-136) |
 | `userAgentData.platform` | OS name (`Windows`/`macOS`/`Linux`) | Not the legacy `Win32` — a UA-CH spec value |
 | `navigator.webdriver` | `false` | Via a Proxy over the **native** getter, so `getOwnPropertyNames` and `toString` stay clean |
 | `hardwareConcurrency`, `deviceMemory` | Profile values, coherent with the GPU class | Also covered in **Worker scopes** (a classic bypass) |
