@@ -864,6 +864,18 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
     // 3. User-Agent Data & High-Entropy Client Hints
     try {{
         const brandsData = {brands_json};
+        // A-136 (live, plain-Chrome control): plain Chrome's
+        // `userAgentData.brands` is a FRESH, FROZEN array of FRESH element
+        // objects on every read (Object.isFrozen true, push throws,
+        // b1 === b2 false, b1[0] === b2[0] false). getHighEntropyValues() and
+        // toJSON() likewise return fresh arrays/elements. The shield shared
+        // ONE mutable brandsData array (pushing into it changed the next
+        // read: measured 3 → 4). Build a frozen copy per read.
+        const makeBrands = function() {{
+            return Object.freeze(brandsData.map(function(b) {{
+                return {{ brand: b.brand, version: b.version }};
+            }}));
+        }};
         // Hunt A-18: the uaData object must be a real UAData instance — a
         // plain object has Object.prototype's methods, while the real one
         // carries brands/mobile/platform/getHighEntropyValues/toJSON on its
@@ -913,7 +925,9 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         if (!thisArg || !uaDataInstances.has(thisArg)) {{
                             __nativeCache.reflectApply(target, thisArg, args);
                         }}
-                        return value;
+                        // A-136: a function value is a per-read factory (the
+                        // brands getter returns a fresh frozen array each read).
+                        return typeof value === 'function' ? value() : value;
                     }}
                 }}));
                 __proxyTargets.set(proxyGet, nativeGet);
@@ -925,14 +939,14 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             }} else {{
                 const g = makeNative(function() {{
                     if (this == null) throw new TypeError('Illegal invocation');
-                    return value;
+                    return typeof value === 'function' ? value() : value;
                 }}, 'get ' + name);
                 Object.defineProperty(uaDataLayer, name, {{
                     get: g, configurable: true, enumerable: true
                 }});
             }}
         }};
-        __defineUADataGetter('brands', brandsData);
+        __defineUADataGetter('brands', makeBrands);
         __defineUADataGetter('mobile', {str(fp.mobile).lower()});
         __defineUADataGetter('platform', {ch_platform_json});
         // The instance itself carries NO own properties (A-54).
@@ -957,8 +971,8 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         return __nativeCache.reflectApply(target, thisArg, args);
                     }}
                     return __nativeCache.reflectApply(target, nativeUaNdata, args).then(function() {{
-                        // Hunt A-35: return exactly the requested hints, with
-                        // full versions in fullVersionList (never the host's).
+                        // Hunt A-35: full versions in fullVersionList (never
+                        // the host's).
                         const all = {{
                             architecture: {architecture_json},
                             bitness: {bitness_json},
@@ -969,13 +983,36 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                             fullVersion: {ua_full_version_json},
                             wow64: false,
                             formFactors: ['Desktop'],
-                            brands: brandsData,
+                            brands: makeBrands(),
                             mobile: {str(fp.mobile).lower()},
                             platform: {ch_platform_json}
                         }};
+                        // A-137 (live, plain-Chrome control): the spec says
+                        // getHighEntropyValues() ALWAYS carries the low-entropy
+                        // members (brands, mobile, platform) plus the requested
+                        // hints — plain Chrome returned
+                        // `architecture,brands,mobile,platform` for
+                        // ['architecture'] and `brands,mobile,platform` for [].
+                        // The shield returned ONLY the requested hints, so a
+                        // caller reading values.brands got undefined. AND the
+                        // native keys are in a FIXED alphabetical order
+                        // (measured for all hints: architecture, bitness,
+                        // brands, formFactors, fullVersionList, mobile, model,
+                        // platform, platformVersion, uaFullVersion, wow64) —
+                        // not the request order. Build in alphabetical order.
+                        const wanted = {{
+                            brands: true,
+                            mobile: true,
+                            platform: true
+                        }};
                         const req = args[0] || [];
+                        req.forEach(function(h) {{
+                            if (h in all) wanted[h] = true;
+                        }});
                         const out = {{}};
-                        req.forEach(function(h) {{ if (h in all) out[h] = all[h]; }});
+                        Object.keys(all).sort().forEach(function(h) {{
+                            if (wanted[h]) out[h] = all[h];
+                        }});
                         return out;
                     }});
                 }}
@@ -992,7 +1029,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         return __nativeCache.reflectApply(target, thisArg, args);
                     }}
                     __nativeCache.reflectApply(target, nativeUaNdata, args);
-                    return {{ brands: brandsData, mobile: {str(fp.mobile).lower()}, platform: {ch_platform_json} }};
+                    return {{ brands: makeBrands(), mobile: {str(fp.mobile).lower()}, platform: {ch_platform_json} }};
                 }}
             }});
         }}

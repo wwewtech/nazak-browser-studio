@@ -745,11 +745,14 @@ def test_a34_voices_follow_the_native_loading_pattern():
 
 
 def test_a35_high_entropy_hints_answer_exactly_the_request():
-    """A-35: the native getHighEntropyValues returns EXACTLY the requested
-    hints (measured: the host's answer contains no brands/mobile/platform
-    when they were not requested). The old hook answered a fixed set, so
-    fullVersionList came back undefined for any page that requested it — a
-    one-line detector."""
+    """A-35: the hook answers the requested hints (fullVersionList carries
+    FULL versions). A-137 (live, plain-Chrome control, Chrome 158): the
+    getHighEntropyValues result ALWAYS contains the low-entropy members
+    (brands/mobile/platform) in addition to the requested hints — measured
+    `architecture,brands,mobile,platform` for ['architecture'] and
+    `brands,mobile,platform` for []. So the hook starts from those members
+    and adds only the requested hints; a fixed high-entropy set would leak a
+    non-native shape."""
     src = _generated_js()
     anchor = "Object.defineProperty(uaDataLayer, 'getHighEntropyValues'"
     start = src.find(anchor)
@@ -763,6 +766,9 @@ def test_a35_high_entropy_hints_answer_exactly_the_request():
     assert "wow64" in hook, "the hook must answer the wow64 hint (A-35)"
     assert "req.forEach" in hook or "forEach" in hook, (
         "the hook must answer ONLY the requested hints — a fixed set leaks a non-native shape (A-35)"
+    )
+    assert "brands: true," in hook and "mobile: true" in hook, (
+        "the low-entropy members must always be present in the result (A-137)"
     )
     # the fullVersionList must carry FULL versions (not the sync majors)
     py = (REPO_ROOT / "nazak" / "core" / "extension_generator.py").read_text(encoding="utf-8")
@@ -1471,6 +1477,41 @@ def test_a88_media_device_fallback_ids_are_not_greppable():
     block = src[src.find("Media Devices Shield") :][:3600]
     assert '"dev_" +' not in block and '"grp_" +' not in block
     assert "__fbHash" in block
+
+
+def test_a136_brands_are_fresh_and_frozen_per_read():
+    """A-136 (live, plain-Chrome control): plain Chrome's userAgentData.brands
+    is a FRESH, FROZEN array of FRESH element objects on every read
+    (isFrozen true, push throws, b1 === b2 false, b1[0] === b2[0] false);
+    getHighEntropyValues().brands and toJSON().brands are fresh too. The
+    shield shared ONE mutable brandsData array (pushing into it changed the
+    next read: measured 3 findElement -> 4). Build a frozen copy per read."""
+    src = _generated_js()
+    block = src[src.find("// 3. User-Agent Data") : src.find("// 4. Languages")]
+    assert "const makeBrands = function()" in block
+    assert "Object.freeze(brandsData.map(function(b)" in block
+    assert "__defineUADataGetter('brands', makeBrands)" in block
+    assert "brands: makeBrands()" in src
+    assert "brands: brandsData" not in src
+
+
+def test_a137_high_entropy_values_always_include_low_entropy_members():
+    """A-137 (live, plain-Chrome control, Chrome 158): getHighEntropyValues()
+    results ALWAYS include the low-entropy members brands/mobile/platform in
+    addition to the requested hints (plain: [] -> brands,mobile,platform;
+    ['architecture'] -> architecture,brands,mobile,platform), and the keys are
+    in the native FIXED alphabetical order (not the request order). The
+    shield returned ONLY the requested hints, so a caller reading
+    values.brands got undefined."""
+    src = _generated_js()
+    start = src.find("Object.defineProperty(uaDataLayer, 'getHighEntropyValues'")
+    end = src.find("Object.defineProperty(uaDataLayer, 'toJSON'", start)
+    hook = src[start:end]
+    assert "brands: true," in hook and "mobile: true" in hook and "platform: true" in hook
+    assert "const req = args[0] || [];" in hook
+    assert "Object.keys(all).sort().forEach" in hook, (
+        "the result keys must follow the native alphabetical order (A-137)"
+    )
 
 
 def test_a134_identity_semantics_of_repeated_reads():

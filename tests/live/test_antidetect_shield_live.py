@@ -639,8 +639,13 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
                 f"non-native Intl/audio function shape (A-49): {res[shape_key]}"
             )
 
-        assert res["ch_empty_hints"].startswith("OK keys= json={}"), res["ch_empty_hints"]
-        assert res["ch_arch_hint"].startswith("OK keys=architecture arch="), res["ch_arch_hint"]
+        # A-137 (live-measured vs plain Chrome 158): getHighEntropyValues()
+        # ALWAYS returns the low-entropy members brands/mobile/platform plus
+        # the requested hints, with keys in the native FIXED alphabetical
+        # order — plain Chrome answered `brands,mobile,platform` for [] and
+        # `architecture,brands,mobile,platform` for ['architecture'].
+        assert res["ch_empty_hints"].startswith("OK keys=brands,mobile,platform "), res["ch_empty_hints"]
+        assert res["ch_arch_hint"].startswith("OK keys=architecture,brands,mobile,platform "), res["ch_arch_hint"]
         assert res["ch_bad_receiver"].startswith("OK TypeError:"), res["ch_bad_receiver"]
         assert res["ch_tojson_bad_receiver"].startswith("OK TypeError:"), res["ch_tojson_bad_receiver"]
         assert res["performance_now_owner"].endswith("false/true"), res["performance_now_owner"]
