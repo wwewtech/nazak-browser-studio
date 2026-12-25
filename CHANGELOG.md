@@ -2,9 +2,12 @@
 
 All notable changes to Nazak Browser Studio are documented here. For the full feature set see [README.md](README.md), the [REST API reference](docs/API_REFERENCE.md) and the [CLI reference](docs/CLI_REFERENCE.md).
 
-## Unreleased — A-112…A-138
+## Unreleased — A-112…A-140
 
-Suite: **1198 passed, 6 deselected** (1204 collected).
+Suite: **1200 passed, 6 deselected** (1206 collected).
+
+- **A-140 (P2) — only the sync `userAgentData.brands` array is frozen.** Live probe on plain Chrome 159: the sync getter's `brands` is frozen (`push` throws), but the `brands` arrays returned by `getHighEntropyValues()` and `toJSON()` are fresh yet NOT frozen (`push` succeeds on both). Our A-136 fix froze all three, which was itself a tell. Now only the sync getter's array is frozen.
+- **A-139 (P2) — fabricated `fullVersion` hint in `getHighEntropyValues()`.** `fullVersion` is not a UA-CH hint: plain Chrome ignores `getHighEntropyValues(['fullVersion'])` and returns only the low-entropy members, and the all-hints list has no `fullVersion` key. The shield's hint table carried a fabricated `fullVersion` (and returned it for that request). Removed — the table now matches the real hint set: architecture, bitness, model, platformVersion, uaFullVersion, fullVersionList, wow64, formFactors.
 
 - **A-138 (P1) — GREASE brand list is derived from the major version, not random.** Chromium derives the GREASE brand name, its version AND the brand order deterministically from the major (`GetGreasedUserAgentBrandVersion` / `ShuffleBrandList` in `components/embedder_support/user_agent_utils.cc`). Live-measured: Chrome 158 reports `Chromium/158, Not.A/Brand/24, Google Chrome/158`; Chrome 159 reports `Google Chrome/159, Not/A)Brand/8, Chromium/159`. The generator picked the grease brand and version at random, and the CDP builder hardcoded the 158 shape — so on the real Chrome 159 binary the shield emitted a brand list and order no Chrome produces, and a profile's stale grease entry could be spliced into a different major's order. Now both the profile generator and the CDP/JS surfaces use the major-derived stock list; a known runtime major is authoritative, and the profile's brands are used only when no version could be read.
 
