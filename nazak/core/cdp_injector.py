@@ -766,11 +766,23 @@ class StealthInjector:
         if not src:
             return
         try:
-            # Hunt A-39 / A-55 (the Runtime.enable leak): the worker session
-            # never carries a binding, and like every other session it gets
-            # only the bounded context burst — the domain is off before the
-            # one-shot evaluate runs.
-            await self._collect_runtime_contexts(session_id, settle_sec=0.0)
+            # A-151: `Runtime.evaluate` MUST be the first command sent on a
+            # worker session.  A SharedWorker created while Playwright is
+            # connected over CDP (the synchronizer/uploader path) loses a
+            # release race: Playwright auto-attaches with
+            # `waitForDebuggerOnStart`, and its `_onAttachedToTarget` keeps
+            # only type == "worker" — for `shared_worker` it calls
+            # `session.detach()`, which sends `Runtime.runIfWaitingForDebugger`
+            # and releases the paused worker immediately.  The old A-55
+            # context burst (`Runtime.enable` + `Runtime.disable`) added two
+            # round-trips before the evaluate; the worker ran its top-level
+            # script first and captured the HOST hardwareConcurrency /
+            # deviceMemory / language (measured 4/4 leaked with the burst,
+            # 0/4 without).  A worker session never carries a binding
+            # (`binding_event_allowed` rejects non-page sessions) and its
+            # context IDs are never consulted, so the burst served no purpose
+            # here.  Skipping it is strictly better for A-39/A-55 as well:
+            # Runtime is never enabled on a worker session at all.
             res = await self._command(
                 "Runtime.evaluate",
                 {"expression": src, "returnByValue": True, "awaitPromise": False},

@@ -1451,15 +1451,33 @@ def test_a94_measure_text_hooked_on_both_2d_prototypes():
     assert src.count("measureText', __measureTextHook") == 2
 
 
-def test_a93_worker_runtime_burst_keeps_zero_settle():
-    """A-93 (live probe + CamouBrowser/camouwolf#58 class): a Worker's
-    console.debug must not trigger CDP-side serialisation while our
-    bounded Runtime burst runs there. Measured: prepareStackTrace count
-    0, name getter read exactly once — the clean-Chrome signature. The
-    worker path must keep settle_sec=0.0 (no dwell window)."""
+def test_a93_worker_path_sends_evaluate_first_without_runtime_burst():
+    """A-93 + A-151: the worker path must not serialise Runtime before its
+    shield evaluate.  Measured (CamouBrowser/camouwolf#58 class): prepareStackTrace
+    count 0, name getter read once — the clean-Chrome signature.
+
+    A-151 superseded the burst on worker sessions entirely: the evaluate
+    must be the FIRST command so a paused SharedWorker is shielded before
+    Playwright's detach releases it (4/4 leak with the burst, 0/4 without).
+    The worker path therefore has NO Runtime.enable/disable at all — which
+    also satisfies A-39/A-55 more strongly. The A-93 zero-settle invariant
+    still holds for the page-session burst helper."""
     src = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
-    worker_block = src[src.find("async def _apply_worker_session") :][:1600]
-    assert "_collect_runtime_contexts(session_id, settle_sec=0.0)" in worker_block
+    start = src.find("async def _apply_worker_session")
+    end = src.find("async def _apply_session", start)
+    assert start != -1 and end > start
+    worker_block = src[start:end]
+    assert "_collect_runtime_contexts" not in worker_block, (
+        "A-151: the worker path must NOT run the Runtime context burst before its evaluate — "
+        "it loses the SharedWorker release race against Playwright's detach"
+    )
+    evaluate_pos = worker_block.find('"Runtime.evaluate"')
+    release_pos = worker_block.find('"Runtime.runIfWaitingForDebugger"')
+    assert evaluate_pos != -1 and release_pos > evaluate_pos, (
+        "A-151: the shield evaluate must be the first command on a worker session, before the release"
+    )
+    # the page-session burst helper keeps the zero-settle capability
+    assert "async def _collect_runtime_contexts(self, session_id: str, settle_sec: float = 0.05)" in src
 
 
 def test_a92_dom_only_sections_stay_dom_gated():

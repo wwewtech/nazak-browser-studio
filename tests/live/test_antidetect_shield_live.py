@@ -39,6 +39,53 @@ from nazak.models.profile import BrowserProfile, GoogleSettings
 
 pytest.importorskip("rebrowser_playwright")
 
+# A-151: shared/service worker scripts served by the audit page.  Both report
+# the same navigator surface as a dedicated Worker: profile values, and NO
+# Window-only members (webdriver/vendor/maxTouchPoints, A-150).
+SHARED_WORKER_JS = r"""
+self.onconnect = function (event) {
+  var port = event.ports[0];
+  port.postMessage({
+    hc: String(navigator.hardwareConcurrency),
+    dm: String(navigator.deviceMemory),
+    lang: String(navigator.language),
+    tz: String(new Date().getTimezoneOffset()),
+    ua: navigator.userAgent,
+    navOwn: Object.getOwnPropertyNames(Object.getPrototypeOf(navigator)),
+    inX: {
+      webdriver: 'webdriver' in navigator,
+      vendor: 'vendor' in navigator,
+      maxTouchPoints: 'maxTouchPoints' in navigator,
+      platform: 'platform' in navigator
+    },
+    vals: { webdriver: String(navigator.webdriver), vendor: String(navigator.vendor) }
+  });
+};
+"""
+
+SERVICE_WORKER_JS = r"""
+self.addEventListener('install', function (e) { self.skipWaiting(); });
+self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+self.addEventListener('message', function (event) {
+  var out = {
+    hc: String(navigator.hardwareConcurrency),
+    dm: String(navigator.deviceMemory),
+    lang: String(navigator.language),
+    tz: String(new Date().getTimezoneOffset()),
+    ua: navigator.userAgent,
+    navOwn: Object.getOwnPropertyNames(Object.getPrototypeOf(navigator)),
+    inX: {
+      webdriver: 'webdriver' in navigator,
+      vendor: 'vendor' in navigator,
+      maxTouchPoints: 'maxTouchPoints' in navigator,
+      platform: 'platform' in navigator
+    },
+    vals: { webdriver: String(navigator.webdriver), vendor: String(navigator.vendor) }
+  };
+  if (event.ports && event.ports[0]) event.ports[0].postMessage(out);
+});
+"""
+
 PROBE = r"""() => {
   const out = {};
   const t = (n, fn) => { try { out[n] = 'OK ' + String(fn()); } catch (e) { out[n] = 'THROWS ' + e.name + ': ' + e.message; } };
@@ -411,7 +458,35 @@ PROBE = r"""() => {
     // A-150: plain Chrome's WorkerNavigator does NOT expose webdriver (the
     // automation mixin is Window-only) or vendor/maxTouchPoints (Window-only
     // NavigatorID members).  The shield must not fabricate them in a worker.
-    __workerProbe('self.postMessage(JSON.stringify((function(){var wp=WorkerNavigator.prototype;var out={inX:{},shape:{}};var ns=["webdriver","vendor","maxTouchPoints","platform","hardwareConcurrency","deviceMemory"];for(var i=0;i<ns.length;i++){var k=ns[i];out.inX[k]=k in navigator;var d=Object.getOwnPropertyDescriptor(wp,k);if(!d){out.shape[k]="none";continue;}var g=d.get||d.value;var c=null;try{new g();c=true;}catch(e){c=false;}out.shape[k]=JSON.stringify({kind:d.get?"get":"value",keys:Object.getOwnPropertyNames(g),ctor:c});}return out;})()));')
+    __workerProbe('self.postMessage(JSON.stringify((function(){var wp=WorkerNavigator.prototype;var out={inX:{},shape:{}};var ns=["webdriver","vendor","maxTouchPoints","platform","hardwareConcurrency","deviceMemory"];for(var i=0;i<ns.length;i++){var k=ns[i];out.inX[k]=k in navigator;var d=Object.getOwnPropertyDescriptor(wp,k);if(!d){out.shape[k]="none";continue;}var g=d.get||d.value;var c=null;try{new g();c=true;}catch(e){c=false;}out.shape[k]=JSON.stringify({kind:d.get?"get":"value",keys:Object.getOwnPropertyNames(g),ctor:c});}return out;})()));'),
+    // A-151: SharedWorker scope — served from the page origin so it is a real
+    // shared worker, not a blob.  The shield must inject there like in any
+    // other worker (docs claim Worker/ServiceWorker coverage).
+    (async () => {
+      try {
+        const sw = new SharedWorker('/shared-worker.js');
+        return await new Promise((resolve) => {
+          const tm = setTimeout(() => resolve(JSON.stringify({err: 'timeout'})), 5000);
+          sw.port.onmessage = (e) => { clearTimeout(tm); resolve(JSON.stringify(e.data)); };
+          sw.port.onerror = () => { clearTimeout(tm); resolve(JSON.stringify({err: 'port-error'})); };
+          sw.port.start();
+        });
+      } catch (e) { return JSON.stringify({err: e.name + ':' + e.message}); }
+    })(),
+    // A-151: ServiceWorker scope.  Requires a secure context (127.0.0.1).
+    (async () => {
+      try {
+        if (!('serviceWorker' in navigator)) return JSON.stringify({err: 'no-api'});
+        const reg = await navigator.serviceWorker.register('/service-worker.js');
+        const active = reg.active || await navigator.serviceWorker.ready.then((r) => r.active);
+        return await new Promise((resolve) => {
+          const tm = setTimeout(() => resolve(JSON.stringify({err: 'timeout'})), 8000);
+          const ch = new MessageChannel();
+          ch.port1.onmessage = (e) => { clearTimeout(tm); resolve(JSON.stringify(e.data)); };
+          active.postMessage('go', [ch.port2]);
+        });
+      } catch (e) { return JSON.stringify({err: e.name + ':' + e.message}); }
+    })()
   ]).then(async (vals) => {
     out.worker_cores = 'OK ' + vals[0];
     out.worker_dm = 'OK ' + vals[1];
@@ -423,6 +498,8 @@ PROBE = r"""() => {
     out.ch_arch_hint = 'OK ' + vals[7];
     out.ch_bad_receiver = 'OK ' + vals[8];
     out.worker_nav_members = 'OK ' + vals[9];
+    out.shared_worker = 'OK ' + vals[10];
+    out.service_worker = 'OK ' + vals[11];
     // A-34: the voices arrive through the event (the native pattern)
     const voices = await __voiceData;
     if (voices && voices.length) {
@@ -482,10 +559,20 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
         # no userAgentData in plain Chrome, so they cannot validate this hook.
         class AuditPage(BaseHTTPRequestHandler):
             def do_GET(self):
-                body = b"<html><body>audit</body></html>"
+                if self.path == "/shared-worker.js":
+                    body = SHARED_WORKER_JS.encode()
+                    content_type = "text/javascript"
+                elif self.path == "/service-worker.js":
+                    body = SERVICE_WORKER_JS.encode()
+                    content_type = "text/javascript"
+                else:
+                    body = b"<html><body>audit</body></html>"
+                    content_type = "text/html; charset=utf-8"
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
+                if self.path.endswith("-worker.js"):
+                    self.send_header("Service-Worker-Allowed", "/")
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -624,6 +711,48 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
                 f"worker {member} getter is not native-shaped (A-150): {shape}"
             )
             assert shape["ctor"] is False, f"worker {member} getter is constructible (A-150): {shape}"
+
+        # A-151: the shield must also reach SharedWorker and ServiceWorker
+        # scopes (docs claim Worker/ServiceWorker coverage; previously only a
+        # dedicated Worker was pinned).  Both must report the profile values
+        # and keep WorkerNavigator's real member set (no Window-only members).
+        from nazak.core.browser_launcher import get_chrome_version
+        from nazak.core.cdp_injector import build_runtime_user_agent
+        from nazak.core.extension_generator import _quantized_device_memory
+
+        expected_ua = build_runtime_user_agent(fp.user_agent, get_chrome_version(find_chrome_executable()) or "")
+        for scope_key in ("shared_worker", "service_worker"):
+            raw = res[scope_key]
+            assert raw.startswith("OK "), f"{scope_key} probe did not run: {raw}"
+            scope = json.loads(raw[3:])
+            assert "err" not in scope, f"{scope_key} probe failed: {scope}"
+            assert scope["hc"] == str(fp.hardware_concurrency), (
+                f"the {scope_key} scope leaks the host's hardwareConcurrency (A-151): {scope['hc']}"
+            )
+            assert scope["dm"] == str(_quantized_device_memory(fp.device_memory)), (
+                f"the {scope_key} scope leaks the host's deviceMemory (A-151): {scope['dm']}"
+            )
+            assert scope["lang"] == fp.languages[0], (
+                f"the {scope_key} scope leaks the host's language (A-151): {scope['lang']}"
+            )
+            assert scope["tz"] == str(fp.timezone_offset), (
+                f"the {scope_key} scope leaks the host's timezone (A-151): {scope['tz']}"
+            )
+            assert scope["ua"] == expected_ua, (
+                f"the {scope_key} scope reports a host UA instead of the profile UA (A-151): "
+                f"{scope['ua']} (expected {expected_ua})"
+            )
+            for window_only in ("webdriver", "vendor", "maxTouchPoints"):
+                assert scope["inX"][window_only] is False, (
+                    f"the {scope_key} scope fabricates Window-only navigator.{window_only} (A-150/A-151)"
+                )
+            assert scope["vals"]["webdriver"] == "undefined", scope["vals"]
+            assert scope["vals"]["vendor"] == "undefined", scope["vals"]
+            assert scope["inX"]["platform"] is True, scope
+            for window_only in ("webdriver", "vendor", "maxTouchPoints"):
+                assert window_only not in scope["navOwn"], (
+                    f"the {scope_key} prototype owns Window-only {window_only} (A-150/A-151): {scope['navOwn']}"
+                )
 
         # A-44: the trap's deeper capture must be invisible to the page, and
         # custom stack formatting must keep its native CallSite[] type.
