@@ -170,7 +170,7 @@ product's own start path.
 | **CreepJS `proxy.js`** error-trace shapes (7 adversarial paths around `toString`/`setPrototypeOf`) | **6 of 7 byte-identical** to the host: type, frame count, every frame. The 7th is a V8 engine limitation shared by every JS-level tool (see Section 5) |
 | **FingerprintJS BotD** (all 16 open-source detectors: distinctive properties, languages, plugins, mimeTypes, WebGL vendor, window size, RTT, notification permission, productSub…) | **All clean** — no detector fires |
 | **Worker / ServiceWorker scope** | Profile values, no host leak (the classic "read it in a Worker" bypass); only members Chrome actually exposes in that scope are patched — `webdriver`, `vendor` and `maxTouchPoints` are Window-only and stay absent in a worker (A-150). Dedicated, Shared and Service workers are all covered, and the shield evaluates before a paused worker runs its own top-level script (A-151) |
-| **Cross-origin iframe (OOPIF)** | Profile values |
+| **Cross-origin iframe (OOPIF)** | Profile values — pinned live at parse time and on live reads (A-152) |
 | Value coherence (UA ↔ brands ↔ HTTP headers; timezone offset ↔ Intl ↔ Date string; canvas ↔ DOM metrics) | Verified in the same runs |
 
 What we **disproved along the way** (and therefore did not "fix"): `document.fonts.check()`

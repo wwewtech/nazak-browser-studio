@@ -453,6 +453,26 @@ def test_a13_shield_covers_the_worker_scope():
         assert f"__defineNav('{prop}'" in src, f"the navigator property {prop} must be shielded in both scopes (A-13)"
 
 
+def test_a152_cross_origin_iframe_scope_is_pinned_live():
+    """A-152: the guide claims cross-origin iframe (OOPIF) coverage, but no
+    test pinned it (the same gap A-151 found for SharedWorker). The live suite
+    now inserts a cross-origin iframe (second loopback port -> separate OOPIF
+    target) and asserts BOTH the parse-time captured values and the live
+    values against the profile. This contract keeps that pin in place."""
+    live = (REPO_ROOT / "tests" / "live" / "test_antidetect_shield_live.py").read_text(encoding="utf-8")
+    assert "OOPIF_FRAME_PAGE" in live, "the parse-time frame page must stay in the live suite (A-152)"
+    assert "window.__captured" in live, "the frame must capture navigator values at parse time (A-152)"
+    assert "OOPIF_FRAME_PROBE" in live and "_oopif_frame" in live
+    assert "A-152" in live
+    assert 'for phase in ("captured", "live"):' in live
+    # the frame must be loaded from a DIFFERENT origin than the page
+    assert "frame_server = ThreadingHTTPServer" in live
+    assert "'http://127.0.0.1:' + port + '/frame'" in live
+    # the guide claim must stay
+    guide = (REPO_ROOT / "docs" / "ANTIDETECT_GUIDE.md").read_text(encoding="utf-8")
+    assert "Cross-origin iframe (OOPIF)" in guide
+
+
 def test_a150_worker_scope_does_not_fabricate_window_only_navigator_members():
     """A-150 (live, plain-Chrome control, Chrome 159): WorkerNavigator mixes in
     only NavigatorID/Language/OnLine/UA/ConcurrentHardware/DeviceMemory — NOT

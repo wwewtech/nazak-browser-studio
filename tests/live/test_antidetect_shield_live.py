@@ -86,6 +86,42 @@ self.addEventListener('message', function (event) {
 });
 """
 
+# A-152: cross-origin iframe (OOPIF) pages.  The frame page captures the
+# navigator surface AT PARSE TIME (an inline head script) so the test proves
+# the shield was already installed when the frame's own script ran, not only
+# that getters work later through Playwright.
+OOPIF_FRAME_PAGE = """<!doctype html><html><head><script>
+window.__captured = {
+  hc: String(navigator.hardwareConcurrency),
+  dm: String(navigator.deviceMemory),
+  lang: String(navigator.language),
+  ua: navigator.userAgent,
+  tz: String(new Date().getTimezoneOffset()),
+  webdriver: String(navigator.webdriver),
+  vendor: String(navigator.vendor),
+  maxTouchPoints: String(navigator.maxTouchPoints),
+  uaPlatform: navigator.userAgentData ? navigator.userAgentData.platform : 'none'
+};
+</script></head><body>frame</body></html>"""
+
+OOPIF_FRAME_PROBE = r"""() => {
+  const n = navigator;
+  return {
+    captured: window.__captured || null,
+    live: {
+      hc: String(n.hardwareConcurrency),
+      dm: String(n.deviceMemory),
+      lang: String(n.language),
+      ua: n.userAgent,
+      tz: String(new Date().getTimezoneOffset()),
+      webdriver: String(n.webdriver),
+      vendor: String(n.vendor),
+      maxTouchPoints: String(n.maxTouchPoints),
+      uaPlatform: n.userAgentData ? n.userAgentData.platform : 'none'
+    }
+  };
+}"""
+
 PROBE = r"""() => {
   const out = {};
   const t = (n, fn) => { try { out[n] = 'OK ' + String(fn()); } catch (e) { out[n] = 'THROWS ' + e.name + ': ' + e.message; } };
@@ -584,6 +620,25 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
         server_thread.start()
         audit_url = f"http://127.0.0.1:{server.server_port}/"
 
+        # A-152: a second origin (a different port on the same loopback IP is
+        # a different origin, so Chrome gives the frame its own OOPIF target).
+        class FramePage(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = OOPIF_FRAME_PAGE.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):
+                pass
+
+        frame_server = ThreadingHTTPServer(("127.0.0.1", 0), FramePage)
+        frame_thread = threading.Thread(target=frame_server.serve_forever, daemon=True)
+        frame_thread.start()
+        frame_port = frame_server.server_port
+
         async def probe():
             async with async_playwright() as p:
                 browser = await p.chromium.connect_over_cdp(cdp_info["http_endpoint"])
@@ -592,17 +647,81 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
                 await page.goto(audit_url)
                 await page.wait_for_timeout(1200)
                 res = await page.evaluate(PROBE)
+                # A-152: dynamically inserted cross-origin iframe; read its
+                # parse-time captured values from the frame context.
+                await page.evaluate(
+                    """(port) => {
+                        const f = document.createElement('iframe');
+                        f.src = 'http://127.0.0.1:' + port + '/frame';
+                        document.body.appendChild(f);
+                    }""",
+                    frame_port,
+                )
+                frames = []
+                deadline2 = time.time() + 8
+                while time.time() < deadline2:
+                    frames = [f for f in page.frames if f != page.main_frame and "/frame" in f.url]
+                    if frames:
+                        break
+                    await page.wait_for_timeout(200)
+                frame_res = None
+                if frames:
+                    try:
+                        frame_res = await frames[0].evaluate(OOPIF_FRAME_PROBE)
+                    except Exception as exc:  # pragma: no cover - diagnostic
+                        frame_res = {"err": str(exc)}
+                res["_oopif_frame"] = frame_res
                 await browser.close()
                 return res
 
         try:
             res = asyncio.run(probe())
         finally:
-            server.shutdown()
-            server.server_close()
-            server_thread.join(timeout=2)
-        broken = {k: v for k, v in res.items() if v.startswith("THROWS")}
+            for srv, thr in ((server, server_thread), (frame_server, frame_thread)):
+                srv.shutdown()
+                srv.server_close()
+                thr.join(timeout=2)
+        broken = {k: v for k, v in res.items() if isinstance(v, str) and v.startswith("THROWS")}
         assert not broken, f"shielded APIs throw at runtime (a broken hook is worse than no hook): {broken}"
+
+        # A-152: a cross-origin iframe (OOPIF) must be shielded too, and at
+        # PARSE time: the frame's inline head script captured these values
+        # before any later read.  Both captured and live must be the profile's.
+        from nazak.core.browser_launcher import get_chrome_version as _get_chrome_version
+        from nazak.core.cdp_injector import build_runtime_user_agent as _build_runtime_user_agent
+        from nazak.core.extension_generator import _quantized_device_memory as _quantized_dm
+
+        expected_ua_oopif = _build_runtime_user_agent(
+            fp.user_agent, _get_chrome_version(find_chrome_executable()) or ""
+        )
+        oopif = res.get("_oopif_frame")
+        assert isinstance(oopif, dict) and "err" not in oopif, (
+            f"the cross-origin iframe was not reachable or threw (A-152): {oopif}"
+        )
+        for phase in ("captured", "live"):
+            frame_state = oopif.get(phase)
+            assert isinstance(frame_state, dict), (
+                f"the cross-origin iframe did not expose its {phase} values (A-152): {oopif}"
+            )
+            assert frame_state["hc"] == str(fp.hardware_concurrency), (
+                f"the cross-origin iframe ({phase}) leaks the host hardwareConcurrency (A-152): {frame_state}"
+            )
+            assert frame_state["dm"] == str(_quantized_dm(fp.device_memory)), (
+                f"the cross-origin iframe ({phase}) leaks the host deviceMemory (A-152): {frame_state}"
+            )
+            assert frame_state["lang"] == fp.languages[0], (
+                f"the cross-origin iframe ({phase}) leaks the host language (A-152): {frame_state}"
+            )
+            assert frame_state["tz"] == str(fp.timezone_offset), (
+                f"the cross-origin iframe ({phase}) leaks the host timezone (A-152): {frame_state}"
+            )
+            assert frame_state["ua"] == expected_ua_oopif, (
+                f"the cross-origin iframe ({phase}) reports a host UA (A-152): {frame_state['ua']}"
+            )
+            assert frame_state["webdriver"] == "false", frame_state
+            assert frame_state["vendor"] == "Google Inc.", frame_state
+            assert frame_state["maxTouchPoints"] == str(fp.max_touch_points), frame_state
+            assert frame_state["uaPlatform"] == "Windows", frame_state
 
         # the shield must report the PROFILE's values, not the host's
         assert res["cores"].endswith(str(fp.hardware_concurrency)), res["cores"]
