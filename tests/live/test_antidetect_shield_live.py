@@ -64,6 +64,19 @@ self.onconnect = function (event) {
 """
 
 SERVICE_WORKER_JS = r"""
+// A-151: capture the navigator surface AT PARSE TIME (top-level script) so a
+// late shield would be caught — the worker's own code sees these values
+// before any message handler runs.
+var __parseCaptured = {
+  hc: String(navigator.hardwareConcurrency),
+  dm: String(navigator.deviceMemory),
+  lang: String(navigator.language),
+  tz: String(new Date().getTimezoneOffset()),
+  ua: navigator.userAgent,
+  webdriver: String(navigator.webdriver),
+  vendor: String(navigator.vendor),
+  maxTouchPoints: String(navigator.maxTouchPoints)
+};
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener('message', function (event) {
@@ -73,6 +86,7 @@ self.addEventListener('message', function (event) {
     lang: String(navigator.language),
     tz: String(new Date().getTimezoneOffset()),
     ua: navigator.userAgent,
+    parseCaptured: __parseCaptured,
     navOwn: Object.getOwnPropertyNames(Object.getPrototypeOf(navigator)),
     inX: {
       webdriver: 'webdriver' in navigator,
@@ -872,6 +886,31 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
                 assert window_only not in scope["navOwn"], (
                     f"the {scope_key} prototype owns Window-only {window_only} (A-150/A-151): {scope['navOwn']}"
                 )
+
+        # A-151 (parse-time): the ServiceWorker's TOP-LEVEL script captured the
+        # navigator surface before any message handler ran.  If the shield
+        # landed late, these would be the host's values.
+        sw_scope = json.loads(res["service_worker"][3:])
+        parse_captured = sw_scope.get("parseCaptured")
+        assert isinstance(parse_captured, dict), f"the ServiceWorker did not capture at parse time (A-151): {sw_scope}"
+        assert parse_captured["hc"] == str(fp.hardware_concurrency), (
+            f"the ServiceWorker's parse-time hardwareConcurrency is the host's (A-151): {parse_captured}"
+        )
+        assert parse_captured["dm"] == str(_quantized_device_memory(fp.device_memory)), (
+            f"the ServiceWorker's parse-time deviceMemory is the host's (A-151): {parse_captured}"
+        )
+        assert parse_captured["lang"] == fp.languages[0], (
+            f"the ServiceWorker's parse-time language is the host's (A-151): {parse_captured}"
+        )
+        assert parse_captured["tz"] == str(fp.timezone_offset), (
+            f"the ServiceWorker's parse-time timezone is the host's (A-151): {parse_captured}"
+        )
+        assert parse_captured["ua"] == expected_ua, (
+            f"the ServiceWorker's parse-time UA is the host's (A-151): {parse_captured['ua']}"
+        )
+        assert parse_captured["webdriver"] == "undefined", parse_captured
+        assert parse_captured["vendor"] == "undefined", parse_captured
+        assert parse_captured["maxTouchPoints"] == "undefined", parse_captured
 
         # A-44: the trap's deeper capture must be invisible to the page, and
         # custom stack formatting must keep its native CallSite[] type.
