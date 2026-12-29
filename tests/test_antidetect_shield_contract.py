@@ -453,6 +453,30 @@ def test_a13_shield_covers_the_worker_scope():
         assert f"__defineNav('{prop}'" in src, f"the navigator property {prop} must be shielded in both scopes (A-13)"
 
 
+def test_a150_worker_scope_does_not_fabricate_window_only_navigator_members():
+    """A-150 (live, plain-Chrome control, Chrome 159): WorkerNavigator mixes in
+    only NavigatorID/Language/OnLine/UA/ConcurrentHardware/DeviceMemory — NOT
+    NavigatorAutomationInformation (`webdriver`) and not the Window-only
+    `vendor`/`maxTouchPoints` from NavigatorID. Plain Chrome's worker answers
+    `'vendor' in navigator === false`, `navigator.webdriver === undefined`.
+    The old shield added all three to WorkerNavigator.prototype; because no
+    native getter existed there, the fallback installed a constructible
+    plain-JS getter (own keys included `prototype`). `__defineNav` must only
+    patch members the native prototype chain actually exposes."""
+    src = _generated_js()
+    nav_helper = src[src.find("const __defineNav = function") :][:4000]
+    assert "if (!(name in proto)) return;" in nav_helper, (
+        "A-150: __defineNav must skip members absent from the native prototype (worker webdriver/vendor/maxTouchPoints)"
+    )
+    # The guard must run BEFORE the native getter lookup / fallback creation.
+    gate = nav_helper.find("if (!(name in proto)) return;")
+    proxy_call = nav_helper.find("__replaceGetterWithProxy(proto, name, value, factory)")
+    fallback = nav_helper.find("makeNative(function()")
+    assert gate != -1 and proxy_call > gate, "the member-existence gate must precede the getter replacement (A-150)"
+    assert fallback > gate, "the makeNative fallback must live behind the member-existence gate (A-150)"
+    assert "A-150 (live" in src
+
+
 def test_a13_injector_reaches_worker_targets():
     """The injector must attach to worker targets and inject the shield there
     (and release them afterwards)."""

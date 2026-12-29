@@ -407,7 +407,11 @@ PROBE = r"""() => {
     navigator.userAgentData.getHighEntropyValues.call({}, ['platformVersion']).then(
       () => 'NO ERROR',
       (error) => error.name + ': ' + error.message
-    )
+    ),
+    // A-150: plain Chrome's WorkerNavigator does NOT expose webdriver (the
+    // automation mixin is Window-only) or vendor/maxTouchPoints (Window-only
+    // NavigatorID members).  The shield must not fabricate them in a worker.
+    __workerProbe('self.postMessage(JSON.stringify((function(){var wp=WorkerNavigator.prototype;var out={inX:{},shape:{}};var ns=["webdriver","vendor","maxTouchPoints","platform","hardwareConcurrency","deviceMemory"];for(var i=0;i<ns.length;i++){var k=ns[i];out.inX[k]=k in navigator;var d=Object.getOwnPropertyDescriptor(wp,k);if(!d){out.shape[k]="none";continue;}var g=d.get||d.value;var c=null;try{new g();c=true;}catch(e){c=false;}out.shape[k]=JSON.stringify({kind:d.get?"get":"value",keys:Object.getOwnPropertyNames(g),ctor:c});}return out;})()));')
   ]).then(async (vals) => {
     out.worker_cores = 'OK ' + vals[0];
     out.worker_dm = 'OK ' + vals[1];
@@ -418,6 +422,7 @@ PROBE = r"""() => {
     out.ch_empty_hints = 'OK ' + vals[6];
     out.ch_arch_hint = 'OK ' + vals[7];
     out.ch_bad_receiver = 'OK ' + vals[8];
+    out.worker_nav_members = 'OK ' + vals[9];
     // A-34: the voices arrive through the event (the native pattern)
     const voices = await __voiceData;
     if (voices && voices.length) {
@@ -593,6 +598,32 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
         assert res["worker_tz"].endswith(str(fp.timezone_offset)), (
             f"the worker scope leaks the host's timezone offset (A-13): {res['worker_tz']}"
         )
+
+        # A-150: the worker realm must NOT fabricate navigator members plain
+        # Chrome does not expose there.  WorkerNavigator has no webdriver
+        # (NavigatorAutomationInformation is Window-only) and no vendor /
+        # maxTouchPoints (Window-only NavigatorID members); the old shield
+        # installed all three as constructible makeNative getters.
+        import json as _json
+
+        worker_nav = _json.loads(res["worker_nav_members"][3:])
+        assert worker_nav["inX"] == {
+            "webdriver": False,
+            "vendor": False,
+            "maxTouchPoints": False,
+            "platform": True,
+            "hardwareConcurrency": True,
+            "deviceMemory": True,
+        }, f"worker navigator member presence diverged from plain Chrome (A-150): {worker_nav['inX']}"
+        assert worker_nav["shape"]["webdriver"] == "none", worker_nav["shape"]
+        assert worker_nav["shape"]["vendor"] == "none", worker_nav["shape"]
+        assert worker_nav["shape"]["maxTouchPoints"] == "none", worker_nav["shape"]
+        for member in ("platform", "hardwareConcurrency", "deviceMemory"):
+            shape = _json.loads(worker_nav["shape"][member])
+            assert shape["kind"] == "get" and "prototype" not in shape["keys"], (
+                f"worker {member} getter is not native-shaped (A-150): {shape}"
+            )
+            assert shape["ctor"] is False, f"worker {member} getter is constructible (A-150): {shape}"
 
         # A-44: the trap's deeper capture must be invisible to the page, and
         # custom stack formatting must keep its native CallSite[] type.

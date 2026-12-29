@@ -910,6 +910,18 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
         // native TypeError exactly like a real getter (CreepJS
         // 'failed illegal error' fired for all of these before).
         __navProtos.forEach(function(proto) {{
+            // A-150 (live, plain-Chrome control, Chrome 159): never FABRICATE a
+            // navigator member in a scope where Chrome does not expose it.
+            // WorkerNavigator mixes in only NavigatorID/Language/OnLine/UA/
+            // ConcurrentHardware/DeviceMemory — NOT NavigatorAutomationInformation
+            // (webdriver) and not the Window-only vendor/maxTouchPoints. Plain
+            // Chrome's worker answers `'vendor' in navigator === false`,
+            // `navigator.webdriver === undefined`; the old code added all three
+            // to WorkerNavigator.prototype, and because no native getter existed
+            // there the fallback installed a constructible plain-JS getter
+            // (own keys included 'prototype'). Patch only members the native
+            // prototype chain actually has.
+            if (!(name in proto)) return;
             const done = __replaceGetterWithProxy(proto, name, value, factory);
             if (!done) {{
                 // The property may live higher up the prototype chain (e.g.

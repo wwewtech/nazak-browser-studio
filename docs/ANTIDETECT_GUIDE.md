@@ -130,6 +130,10 @@ Measured Web API hooks use a **Proxy over the native function** rather than a pl
   `delete`/`defineProperty`/`propertyIsEnumerable` semantics and the fresh `MimeType`
   wrapper each `Plugin.item()/namedItem()` call constructs; only a host without the
   inline PDF viewer builds the synthetic fallback;
+- A-150: a navigator member is patched only in scopes whose native prototype chain
+  actually has it, so a Worker keeps plain Chrome's surface (`webdriver`, `vendor` and
+  `maxTouchPoints` are Window-only and absent there) instead of gaining fabricated
+  constructible getters;
 - A-148: `userAgentData`'s `getHighEntropyValues`/`toJSON` are enumerable, so
   `for (const k in navigator.userAgentData)` yields all five members;
 - our own frames are spliced out of error stacks; the deeper capture needed for
@@ -161,7 +165,7 @@ product's own start path.
 | **CreepJS lie detector** (port of `src/lies/index.ts`; 36 APIs scanned) | **0 corrupted APIs** (a plain Chrome control: 0. Before the Proxy rework: 33) |
 | **CreepJS `proxy.js`** error-trace shapes (7 adversarial paths around `toString`/`setPrototypeOf`) | **6 of 7 byte-identical** to the host: type, frame count, every frame. The 7th is a V8 engine limitation shared by every JS-level tool (see Section 5) |
 | **FingerprintJS BotD** (all 16 open-source detectors: distinctive properties, languages, plugins, mimeTypes, WebGL vendor, window size, RTT, notification permission, productSub…) | **All clean** — no detector fires |
-| **Worker / ServiceWorker scope** | Profile values, no host leak (the classic "read it in a Worker" bypass) |
+| **Worker / ServiceWorker scope** | Profile values, no host leak (the classic "read it in a Worker" bypass); only members Chrome actually exposes in that scope are patched — `webdriver`, `vendor` and `maxTouchPoints` are Window-only and stay absent in a worker (A-150) |
 | **Cross-origin iframe (OOPIF)** | Profile values |
 | Value coherence (UA ↔ brands ↔ HTTP headers; timezone offset ↔ Intl ↔ Date string; canvas ↔ DOM metrics) | Verified in the same runs |
 
