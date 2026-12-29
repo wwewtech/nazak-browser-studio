@@ -87,7 +87,7 @@ identity. Below is what is spoofed and the class of detector it answers.
 
 | Surface | Spoofed as | Notes |
 |---|---|---|
-| Screen metrics & window geometry | Profile screen; the window always fits inside it, DPR coherent | The host's `devicePixelRatio` is overridden **on the window instance** (the prototype override never applies — measured) |
+| Screen metrics & window geometry | Profile screen; the window always fits inside it, DPR coherent | The host's `devicePixelRatio` is overridden **on the window instance** (the prototype override never applies — measured). The real window is sized to 86% of the available area and positioned **inside the available work area** (A-117/A-153), so `screenY + outerHeight <= screen.availHeight` like a normal Chrome window |
 | `getBoundingClientRect`, `measureText` | Sub-pixel jitter, **stable per element / per string** | Same element ⇒ same rect on every read (a real renderer's property) |
 | `performance.now()` | Per-profile sub-100µs jitter, monotonic | |
 | WebRTC candidates | Private IPv4 / IPv6 mDNS stripped — offer, answer, trickle, constructor | No local-IP leak (measured: only `.local` names remain) |

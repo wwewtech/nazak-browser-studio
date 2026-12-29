@@ -286,15 +286,22 @@ class BrowserLauncher:
                 int(getattr(fp, "screen_avail_height", 0) or 0),
             )
             win_w, win_h = geo["outer_w"], geo["outer_h"]
+            avail_w, avail_h = geo["avail_w"], geo["avail_h"]
         except Exception:
             screen_w, screen_h, win_w, win_h = 1920, 1080, 1651, 928
-        # Keep the WHOLE window inside the spoofed screen (A-117: the real
-        # window is 86% of the available area, so the old margin-only bound
-        # could push its right/bottom edge past the screen).
-        max_x = max(8, screen_w - win_w - 8)
-        max_y = max(8, screen_h - win_h - 8)
-        x = _random.randint(8, max(8, min(max_x, int(screen_w * 0.12) + 120)))
-        y = _random.randint(8, max(8, min(max_y, int(screen_h * 0.10) + 80)))
+            avail_w, avail_h = 1920, 1040
+        # A-153 (live, plain-Chrome control): the window must stay inside the
+        # AVAILABLE work area, not merely the full screen.  The old bound used
+        # screen_w/screen_h, so a window could sit in the taskbar strip:
+        # `screenY + outerHeight > screen.availHeight` on every preset (40 px of
+        # slack on 1920x1080/1366x768, ~30% of launches) — the live geometry
+        # probe intermittently reported `off-bottom`.  Real Chrome keeps a
+        # normal window inside the work area; bound by the same avail_* values
+        # the shield reports for screen.availWidth/availHeight.
+        max_x = max(8, avail_w - win_w - 8)
+        max_y = max(8, avail_h - win_h - 8)
+        x = _random.randint(8, max(8, min(max_x, int(avail_w * 0.12) + 120)))
+        y = _random.randint(8, max(8, min(max_y, int(avail_h * 0.10) + 80)))
         return f"{x},{y}"
 
     def build_chrome_args(

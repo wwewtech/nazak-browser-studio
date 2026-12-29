@@ -244,6 +244,55 @@ def test_a11_window_geometry_follows_the_profile_screen():
     assert "__replaceGetterWithProxy(Screen.prototype, 'availWidth'" in src
 
 
+def test_a153_window_position_stays_inside_the_available_work_area():
+    """A-153 (live, plain-Chrome control): the launcher's per-launch window
+    position bounded Y by the FULL screen height instead of the AVAILABLE
+    height, so on every preset a window could sit in the taskbar strip
+    (`screenY + outerHeight > screen.availHeight`, 40 px of slack, ~30% of
+    launches). The live geometry probe reported `off-bottom` intermittently.
+    Real Chrome keeps a normal window inside the work area; the bound must use
+    the same avail_* values the shield reports for screen.availWidth/Height."""
+    import random
+
+    from nazak.core.browser_launcher import BrowserLauncher
+    from nazak.core.fingerprint_generator import SCREEN_RESOLUTIONS
+    from nazak.core.window_geometry import window_geometry
+
+    launcher = BrowserLauncher(
+        profiles_dir=Path(tempfile.gettempdir()) / "nazak-a153-profiles",
+        extensions_dir=Path(tempfile.gettempdir()) / "nazak-a153-exts",
+    )
+
+    class _FP:
+        def __init__(self, screen: dict) -> None:
+            self.screen_width = screen["width"]
+            self.screen_height = screen["height"]
+            self.screen_avail_width = screen["avail_w"]
+            self.screen_avail_height = screen["avail_h"]
+
+    rng_state = random.getstate()
+    try:
+        for screen in SCREEN_RESOLUTIONS:
+            geo = window_geometry(screen["width"], screen["height"], screen["avail_w"], screen["avail_h"])
+            fp = _FP(screen)
+            for _ in range(120):
+                x, y = (int(v) for v in launcher._random_window_position(fp).split(","))
+                assert x >= 0 and y >= 0, (screen, x, y)
+                assert x + geo["outer_w"] <= screen["avail_w"], (
+                    f"window overflows the available width on {screen}: x={x} outer={geo['outer_w']} (A-153)"
+                )
+                assert y + geo["outer_h"] <= screen["avail_h"], (
+                    f"window sits in the taskbar strip on {screen}: y={y} outer={geo['outer_h']} "
+                    f"avail_h={screen['avail_h']} (A-153)"
+                )
+    finally:
+        random.setstate(rng_state)
+    src = (REPO_ROOT / "nazak" / "core" / "browser_launcher.py").read_text(encoding="utf-8")
+    block = src[src.find("def _random_window_position") :][:2200]
+    assert "max_y = max(8, avail_h - win_h - 8)" in block, "the Y bound must use avail_h (A-153)"
+    assert "max_x = max(8, avail_w - win_w - 8)" in block, "the X bound must use avail_w (A-153)"
+
+
 def test_a124_utterance_voice_accepts_synthetic_voices():
     """A-124 (live, plain-Chrome control): assigning a spoofed voice to
     `utterance.voice` threw TypeError because the native setter validates
