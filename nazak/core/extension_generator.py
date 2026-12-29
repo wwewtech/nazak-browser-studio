@@ -1725,6 +1725,39 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             ];
             const nativePluginArray = navigator.plugins;
             const nativeMimeTypeArray = navigator.mimeTypes;
+            // A-149 (live, plain-Chrome control, Chrome 159 and Playwright
+            // Chromium 156): desktop Chrome ALREADY exposes the legacy platform
+            // objects natively — five PDF plugins over two MIME types, with
+            // Blink's exotic delete/defineProperty/propertyIsEnumerable semantics
+            // and fresh MimeType wrappers from Plugin.item()/.namedItem().
+            // A synthetic Object.create() model cannot reproduce those exotic
+            // internal methods (A-149) and pinned the wrong Plugin-mime identity.
+            // When the host already matches the target shape, leave it untouched;
+            // only a host without the inline PDF viewer (empty list) falls back
+            // to the synthetic collections below.
+            const nativePluginsMatch = (function() {{
+                try {{
+                    if (!nativePluginArray || !nativeMimeTypeArray) return false;
+                    if (Object.getPrototypeOf(nativePluginArray) !== PluginArray.prototype) return false;
+                    if (Object.getPrototypeOf(nativeMimeTypeArray) !== MimeTypeArray.prototype) return false;
+                    if (nativePluginArray.length !== pluginSpecs.length) return false;
+                    if (nativeMimeTypeArray.length !== 2) return false;
+                    for (let i = 0; i < pluginSpecs.length; i++) {{
+                        const entry = nativePluginArray[i];
+                        if (!entry || entry.name !== pluginSpecs[i] || entry.length !== 2) return false;
+                        const first = entry.item(0);
+                        const second = entry.item(1);
+                        if (!first || first.type !== 'application/pdf') return false;
+                        if (!second || second.type !== 'text/pdf') return false;
+                        if (first.enabledPlugin !== entry || second.enabledPlugin !== entry) return false;
+                    }}
+                    const top0 = nativeMimeTypeArray[0];
+                    const top1 = nativeMimeTypeArray[1];
+                    return !!(top0 && top1 && top0.type === 'application/pdf' &&
+                        top1.type === 'text/pdf' && top0.enabledPlugin === nativePluginArray[0]);
+                }} catch(e) {{ return false; }}
+            }})();
+            if (!nativePluginsMatch) {{
             const makeLayer = function(base, descriptors) {{
                 const layer = Object.create(base);
                 // A-145: register the layer so a direct native-getter/method
@@ -1859,6 +1892,16 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                 }});
             }});
             const pluginMimes = new WeakMap();
+            // A-149 fallback: a host WITHOUT the inline PDF viewer has an empty
+            // PluginArray, so there is no real Plugin receiver to run native
+            // argument validation on. Fall back to the Web IDL required-argument
+            // TypeError (the same message the native method throws).
+            const nativePluginReceiver = nativePluginArray.length ? nativePluginArray[0] : null;
+            const requireCollectionArgument = function(args) {{
+                if (!args.length) {{
+                    throw new TypeError('1 argument required, but only 0 present.');
+                }}
+            }};
             ['item', 'namedItem'].forEach(function(name) {{
                 Object.defineProperty(pluginLayer, name, {{
                     value: Plugin.prototype[name], configurable: true, writable: true, enumerable: true
@@ -1869,7 +1912,11 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                         if (!mimes) return __nativeCache.reflectApply(target, thisArg, args);
                         // A-146: native argument validation + brand check on a
                         // REAL Plugin receiver (0 args throws TypeError).
-                        __nativeCache.reflectApply(target, nativePluginArray[0], args);
+                        if (nativePluginReceiver) {{
+                            __nativeCache.reflectApply(target, nativePluginReceiver, args);
+                        }} else {{
+                            requireCollectionArgument(args);
+                        }}
                         if (name === 'item') return mimes[toCollectionIndex(args[0])] || null;
                         return mimes.find(function(m) {{ return m.type === String(args[0]); }}) || null;
                     }}
@@ -1953,6 +2000,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             ['type', 'suffixes', 'description', 'enabledPlugin'].forEach(function(k) {{
                 __guardNativeProto(MimeType.prototype, k);
             }});
+            }}
         }}
     }} catch(e) {{}}
 

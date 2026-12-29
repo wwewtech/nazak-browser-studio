@@ -1643,15 +1643,53 @@ def test_a146_plugin_collection_methods_keep_native_validation():
     and item(-1) returns null (unsigned long conversion). The shield returned
     collection[0] for a no-arg call and clamped -1 to 0. The traps must run
     the native method on a REAL receiver first (native validation) and then
-    answer from the synthetic collection with a proper unsigned index."""
+    answer from the synthetic collection with a proper unsigned index. A-149:
+    on a host without native PDF plugins there is no real Plugin receiver, so
+    the synchronous fallback throws the same Web IDL required-argument error."""
     src = _generated_js()
     block = src[src.find("// 9b. Plugin") : src.find("// 10. Battery")]
     assert "const toCollectionIndex = function(v)" in block
     assert "__nativeCache.reflectApply(target, nativeReceiver, args);" in block
     assert "const index = args.length ? Math.max(0, Math.trunc(Number(args[0]) || 0)) : 0;" not in block
     assert "return collection[toCollectionIndex(args[0])] || null;" in block
-    assert "__nativeCache.reflectApply(target, nativePluginArray[0], args);" in block
+    assert "const nativePluginReceiver = nativePluginArray.length ? nativePluginArray[0] : null;" in block
+    assert "__nativeCache.reflectApply(target, nativePluginReceiver, args);" in block
+    assert "throw new TypeError('1 argument required, but only 0 present.');" in block
     assert "A-146 (live" in block
+
+
+def test_a149_legacy_collection_native_passthrough_with_fallback():
+    """A-149 (live, plain-Chrome control, Chrome 159 and Playwright Chromium
+    156): desktop Chrome ALREADY exposes the legacy platform plugin/mime
+    collections natively — five PDF plugins over two MIME types with Blink's
+    exotic delete/defineProperty/propertyIsEnumerable semantics and FRESH
+    MimeType wrappers from Plugin.item()/namedItem(). A synthetic
+    Object.create() model cannot reproduce those internal methods. The shield
+    must pass a matching native host collection through untouched and only
+    build the synthetic collections when the host lacks the inline PDF viewer."""
+    src = _generated_js()
+    block = src[src.find("// 9b. Plugin") : src.find("// 10. Battery")]
+    assert "const nativePluginsMatch = (function()" in block
+    assert "if (Object.getPrototypeOf(nativePluginArray) !== PluginArray.prototype) return false;" in block
+    assert "if (Object.getPrototypeOf(nativeMimeTypeArray) !== MimeTypeArray.prototype) return false;" in block
+    assert "if (nativePluginArray.length !== pluginSpecs.length) return false;" in block
+    assert "if (nativeMimeTypeArray.length !== 2) return false;" in block
+    assert "entry.name !== pluginSpecs[i]" in block
+    assert "first.type !== 'application/pdf'" in block
+    assert "second.type !== 'text/pdf'" in block
+    assert "first.enabledPlugin !== entry" in block
+    assert "top0.enabledPlugin === nativePluginArray[0]" in block
+    assert "if (!nativePluginsMatch) {" in block
+    assert "A-149 (live" in block
+    # The passthrough must NOT touch the native getter when the host matches.
+    guard_pos = block.find("if (!nativePluginsMatch) {")
+    replace_pos = block.find("__replaceGetterWithProxy(Navigator.prototype, 'plugins', pluginsFake)")
+    assert guard_pos != -1 and replace_pos > guard_pos, (
+        "the synthetic Navigator.plugins replacement must live inside the fallback branch (A-149)"
+    )
+    # The fallback must avoid an undefined native receiver on an empty host.
+    assert "nativePluginArray.length ? nativePluginArray[0] : null" in block
+    assert "const installCollectionMethod = function(layer, name, nativeReceiver, collection)" in block
 
 
 def test_a145_native_prototype_accessors_answer_our_instances():

@@ -16,7 +16,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Windows 11 Fluent](https://img.shields.io/badge/UI-Windows%2011%20Fluent-0078d4.svg?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/wwewtech/nazak-browser-studio)
 [![PyQt6 / QFluentWidgets](https://img.shields.io/badge/framework-PyQt6%20%2B%20QFluentWidgets-41cd52.svg?style=for-the-badge&logo=qt&logoColor=white)](https://qfluentwidgets.com/)
-[![Tests Passing](https://img.shields.io/badge/tests-1204%20passing-brightgreen.svg?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/wwewtech/nazak-browser-studio)
+[![Tests Passing](https://img.shields.io/badge/tests-1205%20passing-brightgreen.svg?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/wwewtech/nazak-browser-studio)
 [![License MIT](https://img.shields.io/badge/license-MIT-purple.svg?style=for-the-badge)](LICENSE)
 
 <p align="center">
@@ -170,7 +170,7 @@ with sync_playwright() as p:
 - **Platform-Aligned Font, Speech & Plugin Spoofing**:
   - `queryLocalFonts`: answers from a **per-profile font pool** (24–42 realistic families per OS — a real Windows box reports 25–60, measured) instead of a hardcoded list. Families the host lacks are backed by a real sibling font through `@font-face src: local(...)`, so the rendered widths agree with the claim, and the aliases stay out of `document.fonts`.
   - `speechSynthesis.getVoices`: Voice pools match real distributions (Windows 8–12 SAPI voices) on real `SpeechSynthesisVoice` prototypes — the instances carry no own properties, like the natives.
-  - `navigator.plugins` / `mimeTypes`: The exact desktop-Chrome shape (5 PDF plugin entries, 2 mime types each, real `PluginArray`/`MimeTypeArray` prototypes) — an empty array is a headless tell.
+  - `navigator.plugins` / `mimeTypes`: The exact desktop-Chrome shape (5 PDF plugin entries, 2 mime types each, real `PluginArray`/`MimeTypeArray` prototypes) — an empty array is a headless tell. When the host already exposes the native inline-PDF collections they are passed through untouched (Blink's legacy exotic semantics, fresh per-access `MimeType` wrappers); only a host without them gets the synthetic fallback (A-149).
 - **Sub-Perceptual Deterministic Noise Injection**:
   - `Canvas 2D & OffscreenCanvas Noise`: LCG perturbation derived from the **profile seed and the CONTENT** — the same content yields the same hash on every read (a real browser's property), different profiles hash differently. The main canvas and the OffscreenCanvas produce the **same** image (measured: 0 differing pixels; a plain Chrome: 0).
   - `WebAudio & OfflineAudioContext Noise`: Per-call phase jitter shared between direct `getChannelData` reads and `startRendering` renders; `sampleRate`/`baseLatency`/`numberOfChannels` pinned to the profile (host sound-card values leak otherwise).
@@ -302,14 +302,14 @@ Profile storage is selectable in the container too: `NAZAK_PROFILE_STORE=json` (
 
 ## 🧪 Test Coverage
 
-The project is backed by a comprehensive regression and unit test suite comprising **1210 collected tests** (1204 selected; 6 `live` tests are deselected by default, and the opt-in live Chromium job in CI runs them against a real browser). Every previously `xfail`-documented bug has been fixed. Measured follow-up audit items are recorded explicitly in [CHANGELOG](CHANGELOG.md), rather than being hidden behind a claim of perfect stealth.
+The project is backed by a comprehensive regression and unit test suite comprising **1211 collected tests** (1205 selected; 6 `live` tests are deselected by default, and the opt-in live Chromium job in CI runs them against a real browser). Every previously `xfail`-documented bug has been fixed. Measured follow-up audit items are recorded explicitly in [CHANGELOG](CHANGELOG.md), rather than being hidden behind a claim of perfect stealth.
 
 ```powershell
 python -m pytest tests -q
 ```
 
 ```
-========================== 1204 passed, 6 deselected ===========================
+========================== 1205 passed, 6 deselected ===========================
 ```
 
 The suite is green with all dependencies installed (`PyQt6`/`qfluentwidgets`,

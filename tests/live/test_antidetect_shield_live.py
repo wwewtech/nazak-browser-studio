@@ -122,11 +122,60 @@ PROBE = r"""() => {
   t('mimetype_prototype_accessors', () => Object.getOwnPropertyNames(MimeType.prototype).join(','));
   t('plugins_intermediate_layer', () => Object.getPrototypeOf(navigator.plugins) !== PluginArray.prototype &&
     Object.getPrototypeOf(Object.getPrototypeOf(navigator.plugins)) === PluginArray.prototype);
+  // A-149: with native PDF collections available the shield passes the real
+  // legacy platform objects through untouched (true). Only a host without the
+  // inline PDF viewer falls back to the synthetic intermediate layer (false).
+  t('plugins_native_passthrough', () => Object.getPrototypeOf(navigator.plugins) === PluginArray.prototype &&
+    Object.getPrototypeOf(navigator.plugins[0]) === Plugin.prototype &&
+    Object.getPrototypeOf(navigator.mimeTypes) === MimeTypeArray.prototype &&
+    Object.getPrototypeOf(navigator.mimeTypes[0]) === MimeType.prototype);
   t('plugin_identity_consistency', () => navigator.plugins.item(0) === navigator.plugins[0] &&
     navigator.plugins.namedItem('PDF Viewer') === navigator.plugins[0] &&
-    navigator.plugins[0].item(1) === navigator.plugins[0]['text/pdf'] &&
+    navigator.plugins[0].item(1).type === 'text/pdf' &&
+    navigator.plugins[0].item(1).enabledPlugin === navigator.plugins[0] &&
     navigator.mimeTypes.item(0) === navigator.mimeTypes['application/pdf'] &&
     navigator.mimeTypes.length === 2 && navigator.mimeTypes[0] !== navigator.mimeTypes[1]);
+  // A-149 (plain-Chrome control, Chrome 159 / Chromium 156): legacy platform
+  // objects ignore delete/defineProperty on SUPPORTED keys and report
+  // propertyIsEnumerable false for them even though they are enumerable.
+  t('a149_delete_define', () => {
+    const p = navigator.plugins;
+    const del = String(delete p['0']) + ':in=' + ('0' in p);
+    let dp = '';
+    try { Object.defineProperty(p, '0', {value: 'x'}); dp = 'OK'; }
+    catch (e) { dp = e.name + '|' + e.message; }
+    let rdp = '';
+    try { rdp = String(Reflect.defineProperty(p, '0', {value: 'x'})); }
+    catch (e) { rdp = 'THROW:' + e.name; }
+    const rdel = String(Reflect.deleteProperty(p, '0')) + ':in=' + ('0' in p);
+    let strictDel = '';
+    try { (function() { 'use strict'; delete p['0']; })(); strictDel = 'OK'; }
+    catch (e) { strictDel = e.name; }
+    const d0 = Object.getOwnPropertyDescriptor(p, '0');
+    return [del, dp, rdp, rdel, strictDel,
+      d0.writable, d0.enumerable, d0.configurable].join(' / ');
+  });
+  t('a149_pie_keys', () => [
+    navigator.plugins.propertyIsEnumerable('0'),
+    navigator.plugins.propertyIsEnumerable('PDF Viewer'),
+    navigator.mimeTypes.propertyIsEnumerable('0'),
+    Object.keys(navigator.plugins).join(','),
+    Object.keys(navigator.mimeTypes).join(','),
+    Object.keys(navigator.plugins[0]).join(','),
+    Object.getOwnPropertyNames(navigator.plugins).length,
+    Object.getOwnPropertyNames(navigator.plugins[0]).join(',')
+  ].join(' / '));
+  t('a149_plugin_mime_identity', () => {
+    // Native Plugin.item()/namedItem() construct a FRESH MimeType wrapper on
+    // each call; the wrapper still answers enabledPlugin === the Plugin.
+    const p0 = navigator.plugins[0];
+    const fresh = p0.item(0);
+    const named = p0['application/pdf'];
+    const top = navigator.mimeTypes[0];
+    return [fresh !== p0.item(0), fresh !== named, fresh !== top,
+      fresh.enabledPlugin === p0, named.enabledPlugin === p0,
+      top.enabledPlugin === p0, fresh.type, named.type, top.type].join(' / ');
+  });
   t('webdriver', () => navigator.webdriver);
   // A-13: the WORKER scope must be shielded too. The probe below is async
   // (a worker answers through a message event), so it is collected with a
@@ -602,14 +651,57 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
             f"the userAgentData object must be a real UAData instance (A-18): {res['ch_proto']}"
         )
 
-        # A-48: the generated Plugin layer must actually install (the old
-        # strict-mode assignment threw and silently exposed the host objects).
-        assert res["plugins_intermediate_layer"].endswith("true"), res["plugins_intermediate_layer"]
+        # A-48 + A-149: a host with the native inline-PDF collections is passed
+        # through untouched; a host without them gets the synthetic intermediate
+        # layer. Either way the collection shape and identity must match plain
+        # Chrome.
+        assert res["plugins_native_passthrough"].endswith("true") or res["plugins_intermediate_layer"].endswith(
+            "true"
+        ), f"neither the native collection nor the synthetic fallback is installed: {res['plugins_native_passthrough']}"
         assert res["plugin_identity_consistency"].endswith("true"), res["plugin_identity_consistency"]
         assert res["mimetype0_shape"].endswith("own=(none)"), res["mimetype0_shape"]
         for key in ("plugins_shape", "plugin0_shape", "mimetypes_shape"):
             assert "keys=length,name,prototype" not in res[key], res[key]
             assert "constructible=true" not in res[key], res[key]
+
+        def _probe_value(key: str) -> str:
+            value = res[key]
+            return value[3:] if value.startswith("OK ") else value
+
+        if res["plugins_native_passthrough"].endswith("true"):
+            # A-149 (plain-Chrome control): the real legacy platform objects'
+            # exotic delete/defineProperty semantics and the propertyIsEnumerable
+            # quirk.  The synthetic fallback cannot reproduce Blink's exotic
+            # internal methods, so these are pinned only for the native path.
+            del_parts = _probe_value("a149_delete_define").split(" / ")
+            assert del_parts == [
+                "false:in=true",
+                "TypeError|Failed to set an indexed property [0] on 'PluginArray': Index property setter is not supported.",
+                "true",
+                "false:in=true",
+                "TypeError",
+                "false",
+                "true",
+                "true",
+            ], f"exotic delete/defineProperty semantics diverged from plain Chrome: {res['a149_delete_define']}"
+            pie = _probe_value("a149_pie_keys").split(" / ")
+            assert pie[:3] == ["false", "false", "false"], f"propertyIsEnumerable quirk lost: {res['a149_pie_keys']}"
+            assert pie[3:6] == ["0,1,2,3,4", "0,1", "0,1"], res["a149_pie_keys"]
+            assert pie[6] == "10", res["a149_pie_keys"]
+            assert pie[7] == "0,1,application/pdf,text/pdf", res["a149_pie_keys"]
+            assert _probe_value("a149_plugin_mime_identity") == " / ".join(
+                [
+                    "true",
+                    "true",
+                    "true",
+                    "true",
+                    "true",
+                    "true",
+                    "application/pdf",
+                    "application/pdf",
+                    "application/pdf",
+                ]
+            ), res["a149_plugin_mime_identity"]
 
         for shape_key in ("battery_shape", "voice_shape", "gpuinfo_shape"):
             if "no-" not in res[shape_key]:
