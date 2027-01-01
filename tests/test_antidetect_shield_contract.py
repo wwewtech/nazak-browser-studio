@@ -2003,13 +2003,23 @@ def test_a80_css_system_colors_follow_persona_os():
     """A-80 (detector matrix, live): CSS system colours come from the HOST
     OS — a Linux/macOS persona on a Windows host reported the Windows
     palette for every persona. getComputedStyle results must be rewritten
-    to the persona's palette when they exactly match a host system value."""
+    to the persona's palette when they exactly match a host system value.
+
+    A-154 (live, plain-Chrome control): the hook must be a Proxy over the
+    NATIVE getComputedStyle, not a plain replacement function — plain Chrome
+    reports keys length,name / length 1 / [native code], while the old hook
+    exposed length,name,prototype / length 2 / the JS source (A-46/A-50 class)."""
     src = _generated_js()
-    block = src[src.find("// 20. CSS system-color coherence") :][:3600]
+    block = src[src.find("// 20. CSS system-color coherence") :][:3800]
     assert "__sysColorMap" in block
     assert "rgb(0, 102, 204)" in block and "rgb(255, 0, 0)" in block
-    assert "__gcsHook" in block and "'getComputedStyle'" in block
+    assert "__replaceWithProxy(window, 'getComputedStyle'" in block, (
+        "the getComputedStyle hook must PROXY the native function (A-154), not replace it"
+    )
     assert "__colorProps" in block
+    assert "function(el, pseudo)" not in block, "the old plain replacement function must be gone (A-154)"
+    # the Proxy helper must exist earlier in the shield
+    assert src.find("const __replaceWithProxy = function") < src.find("// 20. CSS system-color coherence")
 
 
 def test_a79_webgl_extension_lists_follow_gpu_class():

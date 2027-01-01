@@ -3802,30 +3802,34 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             const __colorProps = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor',
                 'borderBottomColor', 'borderLeftColor', 'outlineColor', 'textDecorationColor',
                 'caretColor', 'columnRuleColor', 'fill', 'stroke'];
-            // NOTE: getComputedStyle is replaced on window (not proxied) —
-            // detectors key on the VALUES; the function keeps the native
-            // name/length via defineProperty, and own-property placement
-            // matches where Chrome puts it (window instance).
-            const __gcsHook = function(el, pseudo) {{
-                const style = __nativeCache.reflectApply(__origGCS, this, arguments);
-                if (!style) return style;
-                try {{
-                    return new Proxy(style, {{
-                        get: function(target, prop) {{
-                            const v = Reflect.get(target, prop, target);
-                            if (typeof prop === 'string' && __colorProps.indexOf(prop) !== -1
-                                && typeof v === 'string' && __sysColorMap[v]) {{
-                                return __sysColorMap[v];
+            // A-154 (live, plain-Chrome control): the old hook REPLACED
+            // getComputedStyle with a plain function — own keys
+            // length,name,prototype, length 2, toString = the JS source — while
+            // plain Chrome reports the native function (keys length,name,
+            // length 1, [native code]). That is the A-46/A-50 shape tell and a
+            // one-line tamper detection. Proxy the NATIVE function instead:
+            // shape, name, length and placement stay native; only the returned
+            // CSSStyleDeclaration's host-palette colour values are rewritten.
+            __replaceWithProxy(window, 'getComputedStyle', {{
+                apply: function(target, thisArg, args) {{
+                    const style = __nativeCache.reflectApply(target, thisArg, args);
+                    if (!style) return style;
+                    try {{
+                        return new Proxy(style, {{
+                            get: function(t, prop) {{
+                                const v = Reflect.get(t, prop, t);
+                                if (typeof prop === 'string' && __colorProps.indexOf(prop) !== -1
+                                    && typeof v === 'string' && __sysColorMap[v]) {{
+                                    return __sysColorMap[v];
+                                }}
+                                return v;
                             }}
-                            return v;
-                        }}
-                    }});
-                }} catch(e) {{
-                    return style;
+                        }});
+                    }} catch(e) {{
+                        return style;
+                    }}
                 }}
-            }};
-            try {{ Object.defineProperty(__gcsHook, 'name', {{value: 'getComputedStyle', configurable: true}}); }} catch(e) {{}}
-            try {{ Object.defineProperty(window, 'getComputedStyle', {{value: __gcsHook, writable: true, configurable: true, enumerable: true}}); }} catch(e) {{}}
+            }});
         }}
     }} catch(e) {{}}
         }}
