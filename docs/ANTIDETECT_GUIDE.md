@@ -148,6 +148,11 @@ Measured Web API hooks use a **Proxy over the native function** rather than a pl
   `(prefers-reduced-motion: no-preference)` is true for a no-preference profile, as in
   plain Chrome;
 - A-154: `getComputedStyle` Proxies the native function (shape, length, `[native code]`
+- A-158: the five `CSSStyleDeclaration` methods (`getPropertyValue`, `getPropertyPriority`,
+  `item`, `setProperty`, `removeProperty`) are proxied on the prototype with a WeakMap
+  unwrapping the computed-style Proxy, so they no longer throw `Illegal invocation`;
+  `getPropertyValue` returns the same mapped colour as `.color`, and computed
+  `setProperty`/`removeProperty` keep the native `NoModificationAllowedError`;
   intact); A-80 stays a value rewrite of the returned declaration only;
 - A-148: `userAgentData`'s `getHighEntropyValues`/`toJSON` are enumerable, so
   `for (const k in navigator.userAgentData)` yields all five members;
