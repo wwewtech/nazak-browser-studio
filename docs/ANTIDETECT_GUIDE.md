@@ -88,6 +88,7 @@ identity. Below is what is spoofed and the class of detector it answers.
 | Surface | Spoofed as | Notes |
 |---|---|---|
 | Screen metrics & window geometry | Profile screen; the window always fits inside it, DPR coherent | The host's `devicePixelRatio` is overridden **on the window instance** (the prototype override never applies — measured). The real window is sized to 86% of the available area and positioned **inside the available work area** (A-117/A-153), so `screenY + outerHeight <= screen.availHeight` like a normal Chrome window |
+| Colour scheme / reduced motion | Profile defaults (light scheme, no reduced-motion preference) in both JS and CSS | `matchMedia` is Proxied over the native function (A-58) with `no-preference` fixed (A-157); the engine's CSS `@media` is aligned through `Emulation.setEmulatedMedia` (A-156), so a dark host no longer shows CSS dark + JS light |
 | `getBoundingClientRect`, `measureText` | Sub-pixel jitter, **stable per element / per string** | Same element ⇒ same rect on every read (a real renderer's property) |
 | `performance.now()` | Per-profile sub-100µs jitter, monotonic | |
 | WebRTC candidates | Private IPv4 / IPv6 mDNS stripped — offer, answer, trickle, constructor | No local-IP leak (measured: only `.local` names remain) |
@@ -138,6 +139,16 @@ Measured Web API hooks use a **Proxy over the native function** rather than a pl
   session (no Runtime context burst), so a paused SharedWorker/ServiceWorker is shielded
   before Playwright's auto-attach handler can release it; dedicated, shared and service
   scopes all report the profile's hardware/language/timezone/UA;
+- A-156: the CDP injector emulates the profile's media preferences natively
+  (`Emulation.setEmulatedMedia`: `prefers-color-scheme: light`,
+  `prefers-reduced-motion: no-preference`). CSS `@media` is evaluated by the engine and
+  cannot be hooked from JS; without the emulation a dark or motion-reduced host answered
+  CSS dark/reduce while the A-58 `matchMedia` hook answered light/no-preference. Both
+  worlds now agree. A-157: the reduced-motion branch no longer forces every query false —
+  `(prefers-reduced-motion: no-preference)` is true for a no-preference profile, as in
+  plain Chrome;
+- A-154: `getComputedStyle` Proxies the native function (shape, length, `[native code]`
+  intact); A-80 stays a value rewrite of the returned declaration only;
 - A-148: `userAgentData`'s `getHighEntropyValues`/`toJSON` are enumerable, so
   `for (const k in navigator.userAgentData)` yields all five members;
 - our own frames are spliced out of error stacks; the deeper capture needed for
