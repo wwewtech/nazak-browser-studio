@@ -3145,7 +3145,14 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             if (q.includes('prefers-color-scheme')) {{
                 forced = !q.includes('dark');  // profile default: light scheme
             }} else if (q.includes('prefers-reduced-motion')) {{
-                forced = false;  // profile default: no preference
+                // A-157 (live, plain-Chrome control): a no-preference profile
+                // answers reduce=false, no-preference=true and the boolean
+                // `(prefers-reduced-motion)` = false (that form means
+                // `: reduce`). The old branch forced false for EVERY
+                // reduced-motion query, so `(prefers-reduced-motion:
+                // no-preference)` reported false while CSS @media for the
+                // same query matched — an impossible pair.
+                forced = q.includes('no-preference');
             }} else {{
                 forced = __mmDpr(q);
                 // A-117: width/height features are NOT rewritten any more —

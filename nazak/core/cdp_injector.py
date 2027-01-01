@@ -824,6 +824,28 @@ class StealthInjector:
                 parallel_cmds.append(("Page.addScriptToEvaluateOnNewDocument", {"source": src}))
             if self.opts.timezone:
                 parallel_cmds.append(("Emulation.setTimezoneOverride", {"timezoneId": self.opts.timezone}))
+            # A-156 (live, plain-Chrome control): the shield's A-58 hook forces
+            # matchMedia('(prefers-color-scheme: dark)') to false (profile
+            # default light), but CSS @media (prefers-color-scheme: dark) is
+            # evaluated by the ENGINE from the HOST theme and cannot be hooked.
+            # On a dark host a shielded page therefore saw CSS dark + JS light
+            # at once: an impossible pair a one-line coherence probe reads, and
+            # the same split applies to prefers-reduced-motion (JS forces
+            # no-preference while CSS followed the host). Emulate the profile's
+            # media preferences natively so both worlds answer light/no-
+            # preference, matching the JS hook exactly. The feature list is a
+            # standard Emulation call, not a JS patch — no new JS surface.
+            parallel_cmds.append(
+                (
+                    "Emulation.setEmulatedMedia",
+                    {
+                        "features": [
+                            {"name": "prefers-color-scheme", "value": "light"},
+                            {"name": "prefers-reduced-motion", "value": "no-preference"},
+                        ]
+                    },
+                )
+            )
             # A-56: native screen/DPR. width=0/height=0 keeps the real
             # viewport (innerWidth/innerHeight stay the window's own); only
             # screenWidth/screenHeight + deviceScaleFactor are overridden,

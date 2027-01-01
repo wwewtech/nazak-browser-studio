@@ -2238,6 +2238,43 @@ def test_a58_matchmedia_returns_real_mediaquerylist():
     assert "return mql;" in block
 
 
+def test_a157_reduced_motion_no_preference_is_not_forced_false():
+    """A-157 (live, plain-Chrome control): the A-58 matchMedia hook forced
+    `false` for EVERY prefers-reduced-motion query.  In plain Chrome a
+    no-preference profile answers reduce=false, no-preference=true and the
+    bare boolean form `(prefers-reduced-motion)` false (it means `: reduce`);
+    the old branch made `(prefers-reduced-motion: no-preference)` report
+    false while CSS @media for the same query matched — an impossible pair.
+    The hook must derive the answer from whether the query names
+    `no-preference`."""
+    src = _generated_js()
+    block = src[src.find("const __mmOverride") :][:2600]
+    assert "forced = q.includes('no-preference')" in block, (
+        "the reduced-motion branch must not force every query false (A-157)"
+    )
+    assert "forced = false;  // profile default: no preference" not in src, (
+        "the old blanket reduced-motion false is back (A-157)"
+    )
+
+
+def test_a156_cdp_emulates_profile_media_preferences():
+    """A-156 (live, plain-Chrome control): CSS @media (prefers-color-scheme)
+    and (prefers-reduced-motion) are evaluated by the ENGINE from the HOST
+    theme and cannot be hooked, while the A-58 matchMedia hook forces the
+    profile defaults (light / no-preference).  On a dark or motion-reduced
+    host the shielded page saw CSS dark + JS light at once.  The injector
+    must emulate the profile's media preferences natively via CDP."""
+    injector = (REPO_ROOT / "nazak" / "core" / "cdp_injector.py").read_text(encoding="utf-8")
+    assert '"Emulation.setEmulatedMedia"' in injector, "CDP media emulation is missing (A-156)"
+    assert '"prefers-color-scheme", "value": "light"' in injector
+    assert '"prefers-reduced-motion", "value": "no-preference"' in injector
+    # the JS hook must still express the same defaults (single source of truth)
+    src = _generated_js()
+    block = src[src.find("const __mmOverride") :][:2600]
+    assert "forced = !q.includes('dark')" in block
+    assert "forced = q.includes('no-preference')" in block
+
+
 def test_generated_shield_is_valid_javascript():
     """The generated shield must parse as JS (node --check when available)."""
     import shutil

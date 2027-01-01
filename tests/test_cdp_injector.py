@@ -164,6 +164,18 @@ def test_apply_session_enables_auth_challenges_and_overrides():
     ua_calls = [p for m, p in calls if m == "Emulation.setUserAgentOverride"]
     assert ua_calls and ua_calls[0]["userAgent"] == "UA"
 
+    # A-156: the profile's media preferences must be emulated natively so CSS
+    # @media (prefers-color-scheme/reduced-motion) agrees with the JS
+    # matchMedia hook (which forces light / no-preference) instead of
+    # following the HOST theme. Both features must be present.
+    media_calls = [p for m, p in calls if m == "Emulation.setEmulatedMedia"]
+    assert media_calls, "Emulation.setEmulatedMedia must be issued for every session (A-156)"
+    feats = {f["name"]: f["value"] for f in media_calls[0].get("features", [])}
+    assert feats == {
+        "prefers-color-scheme": "light",
+        "prefers-reduced-motion": "no-preference",
+    }, f"unexpected emulated media features: {feats}"
+
     assert inj.applied is True
     assert inj.sessions_applied == 1
 

@@ -470,6 +470,37 @@ PROBE = r"""() => {
       ' entryPairs=' + entries.every((entry, index) => entry[0] === entry[1] && entry[0] === values[index]) +
       ' faces=' + values.map((face) => face.family).join(',');
   });
+  // A-156 (live, plain-Chrome control): CSS @media (prefers-color-scheme)
+  // and (prefers-reduced-motion) are evaluated by the ENGINE and cannot be
+  // hooked, while the shield's A-58 matchMedia hook forces the profile's
+  // light/no-preference defaults.  On a dark/motion-reduced HOST the two
+  // worlds used to disagree (JS light + CSS dark).  The CDP injector now
+  // emulates the same media features natively, so both must report the
+  // profile defaults.  A-157: `(prefers-reduced-motion: no-preference)` used
+  // to be forced false, contradicting its CSS query.
+  t('a156_media_js', () => [
+    matchMedia('(prefers-color-scheme: dark)').matches,
+    matchMedia('(prefers-color-scheme: light)').matches,
+    matchMedia('(prefers-reduced-motion: reduce)').matches,
+    matchMedia('(prefers-reduced-motion: no-preference)').matches,
+    matchMedia('(prefers-reduced-motion)').matches,
+  ].join(','));
+  t('a156_media_css', () => {
+    const st = document.createElement('style');
+    st.textContent =
+      '@media (prefers-color-scheme: dark){#a156-d{color:rgb(1,2,3)}}' +
+      '@media (prefers-color-scheme: light){#a156-l{color:rgb(1,2,3)}}' +
+      '@media (prefers-reduced-motion: reduce){#a156-r{color:rgb(1,2,3)}}' +
+      '@media (prefers-reduced-motion: no-preference){#a156-n{color:rgb(1,2,3)}}';
+    document.head.appendChild(st);
+    const probe = (id) => {
+      const e = document.createElement('div');
+      e.id = id;
+      document.body.appendChild(e);
+      return getComputedStyle(e).color === 'rgb(1, 2, 3)';
+    };
+    return [probe('a156-d'), probe('a156-l'), probe('a156-r'), probe('a156-n')].join(',');
+  });
   return Promise.all([
     __workerProbe('self.postMessage(String(navigator.hardwareConcurrency));'),
     __workerProbe('self.postMessage(String(navigator.deviceMemory));'),
@@ -958,6 +989,17 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
         # (the host's shape) — a scalar there exposes the patch.
         assert "point=Float32Array" in res["webgl_aliased"], res["webgl_aliased"]
         assert "line=Float32Array" in res["webgl_aliased"], res["webgl_aliased"]
+
+        # A-156/A-157: the CSS @media world and the JS matchMedia hook must
+        # agree on the profile's defaults (light scheme, no reduced-motion
+        # preference).  A dark/motion-reduced host used to leak through CSS
+        # alone; `no-preference` used to be forced false in JS.
+        assert res["a156_media_js"].endswith("false,true,false,true,false"), (
+            f"JS matchMedia disagrees with the profile's media defaults (A-156/A-157): {res['a156_media_js']}"
+        )
+        assert res["a156_media_css"].endswith("false,true,false,true"), (
+            f"CSS @media disagrees with the profile's media defaults (A-156): {res['a156_media_css']}"
+        )
 
         # A-18: the Client Hints platform is the OS name, and the uaData object
         # carries the real UAData prototype members.
