@@ -2010,7 +2010,9 @@ def test_a80_css_system_colors_follow_persona_os():
     reports keys length,name / length 1 / [native code], while the old hook
     exposed length,name,prototype / length 2 / the JS source (A-46/A-50 class)."""
     src = _generated_js()
-    block = src[src.find("// 20. CSS system-color coherence") :][:3800]
+    start = src.find("// 20. CSS system-color coherence")
+    end = src.find("// 21. Blob native line endings", start)
+    block = src[start:end]
     assert "__sysColorMap" in block
     assert "rgb(0, 102, 204)" in block and "rgb(255, 0, 0)" in block
     assert "__replaceWithProxy(window, 'getComputedStyle'" in block, (
@@ -2019,7 +2021,39 @@ def test_a80_css_system_colors_follow_persona_os():
     assert "__colorProps" in block
     assert "function(el, pseudo)" not in block, "the old plain replacement function must be gone (A-154)"
     # the Proxy helper must exist earlier in the shield
-    assert src.find("const __replaceWithProxy = function") < src.find("// 20. CSS system-color coherence")
+    assert src.find("const __replaceWithProxy = function") < start
+
+
+def test_a158_css_style_declaration_methods_survive_the_proxy():
+    """A-158 (live, plain-Chrome control, `.tmp-gh/probe_a244.py`/`a246.py`):
+    the A-80 get-only Proxy over the computed CSSStyleDeclaration made every
+    Web IDL method die with TypeError: Illegal invocation — the proxy fails
+    the internal-slot brand check — so getPropertyValue, getPropertyPriority,
+    item, setProperty and removeProperty were dead on every shielded page
+    (plain Chrome: 480 properties readable, setProperty/removeProperty throw
+    NoModificationAllowedError on a computed declaration). The five methods
+    must be proxied on CSSStyleDeclaration.prototype with the receiver
+    unwrapped via a WeakMap; getPropertyValue must return the same mapped
+    colour as the named property."""
+    src = _generated_js()
+    start = src.find("// 20. CSS system-color coherence")
+    end = src.find("// 21. Blob native line endings", start)
+    block = src[start:end]
+    assert "__styleTargets = new WeakMap()" in block, "the style proxy->native WeakMap is missing (A-158)"
+    assert "__unwrapStyle" in block, "the receiver unwrap helper is missing (A-158)"
+    assert "['getPropertyValue', 'getPropertyPriority', 'item', 'setProperty', 'removeProperty']" in block, (
+        "the five CSSStyleDeclaration methods must be patched (A-158)"
+    )
+    assert "__replaceWithProxy(__styleProto, name" in block, "the methods must be proxied on the prototype (A-158)"
+    assert "__styleTargets.set(proxy, style)" in block, "the returned proxy must be registered (A-158)"
+    assert "__methodMap" in block and "getPropertyValue: true" in block, (
+        "getPropertyValue must map through the same colour table as .color (A-158)"
+    )
+    # the declaring interface prototype (not an instance) is patched
+    assert "CSSStyleDeclaration.prototype" in block
+    # the A-80 value map must still drive both the property get and getPropertyValue
+    assert "Reflect.get(t, prop, t)" in block
+    assert "__mapStyleValue(String(args[0]), out)" in block
 
 
 def test_a79_webgl_extension_lists_follow_gpu_class():

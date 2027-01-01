@@ -3809,6 +3809,34 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
             const __colorProps = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor',
                 'borderBottomColor', 'borderLeftColor', 'outlineColor', 'textDecorationColor',
                 'caretColor', 'columnRuleColor', 'fill', 'stroke'];
+            // A-158 (live, plain-Chrome control): the A-80 get-only Proxy
+            // broke the five CSSStyleDeclaration methods. A Web IDL method
+            // called with the PROXY as receiver fails the internal-slot brand
+            // check and throws TypeError: Illegal invocation, so
+            // getPropertyValue/getPropertyPriority/item/setProperty/
+            // removeProperty were dead on every shielded page (measured
+            // `.tmp-gh/probe_a244.py`/`a246.py`: plain Chrome answers 480
+            // properties; shielded threw for all five, and setProperty/
+            // removeProperty must throw NoModificationAllowedError on a
+            // computed declaration, not Illegal invocation). The methods live
+            // on CSSStyleDeclaration.prototype and are shared with inline
+            // styles, so proxy them once there and UNWRAP only our proxy
+            // receivers through a WeakMap (proxy -> native declaration);
+            // any other receiver keeps the native path unchanged.
+            const __styleTargets = new WeakMap();
+            // Map the dashed CSSOM name (getPropertyValue's argument) to the
+            // camelCase names __colorProps already uses.
+            const __colorPropOf = function(name) {{
+                if (typeof name !== 'string' || name.indexOf('--') === 0) return '';
+                const camel = name.replace(/-([a-z])/g, function(m, c) {{ return c.toUpperCase(); }});
+                return __colorProps.indexOf(camel) !== -1 ? camel : '';
+            }};
+            const __mapStyleValue = function(name, value) {{
+                if (typeof value === 'string' && __colorPropOf(name) && __sysColorMap[value]) {{
+                    return __sysColorMap[value];
+                }}
+                return value;
+            }};
             // A-154 (live, plain-Chrome control): the old hook REPLACED
             // getComputedStyle with a plain function — own keys
             // length,name,prototype, length 2, toString = the JS source — while
@@ -3822,7 +3850,7 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                     const style = __nativeCache.reflectApply(target, thisArg, args);
                     if (!style) return style;
                     try {{
-                        return new Proxy(style, {{
+                        const proxy = new Proxy(style, {{
                             get: function(t, prop) {{
                                 const v = Reflect.get(t, prop, t);
                                 if (typeof prop === 'string' && __colorProps.indexOf(prop) !== -1
@@ -3832,11 +3860,44 @@ Object.defineProperty(__global, __nsiKey, {{value: true, configurable: false, en
                                 return v;
                             }}
                         }});
+                        __styleTargets.set(proxy, style);
+                        return proxy;
                     }} catch(e) {{
                         return style;
                     }}
                 }}
             }});
+            // A-158: proxy the five prototype methods once. getPropertyValue
+            // must return the SAME mapped colour as `.color` (A-80 coherence);
+            // the other four just need the native receiver. Their native
+            // shape (function length/name, [native code]) is preserved by
+            // __replaceWithProxy, and native argument validation / errors
+            // still run against the real declaration.
+            if (typeof CSSStyleDeclaration !== 'undefined' && CSSStyleDeclaration.prototype) {{
+                const __styleProto = CSSStyleDeclaration.prototype;
+                const __unwrapStyle = function(receiver) {{
+                    try {{
+                        if (receiver && typeof receiver === 'object') {{
+                            const nativeDecl = __styleTargets.get(receiver);
+                            if (nativeDecl) return nativeDecl;
+                        }}
+                    }} catch(e) {{}}
+                    return receiver;
+                }};
+                const __methodMap = {{ getPropertyValue: true }};
+                ['getPropertyValue', 'getPropertyPriority', 'item', 'setProperty', 'removeProperty'].forEach(function(name) {{
+                    __replaceWithProxy(__styleProto, name, {{
+                        apply: function(target, thisArg, args) {{
+                            const decl = __unwrapStyle(thisArg);
+                            const out = __nativeCache.reflectApply(target, decl, args);
+                            if (__methodMap[name] && args.length && typeof out === 'string') {{
+                                return __mapStyleValue(String(args[0]), out);
+                            }}
+                            return out;
+                        }}
+                    }});
+                }});
+            }}
         }}
     }} catch(e) {{}}
         }}

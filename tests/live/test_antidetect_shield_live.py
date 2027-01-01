@@ -501,6 +501,31 @@ PROBE = r"""() => {
     };
     return [probe('a156-d'), probe('a156-l'), probe('a156-r'), probe('a156-n')].join(',');
   });
+  // A-158 (live, plain-Chrome control): the A-80 get-only Proxy over the
+  // computed CSSStyleDeclaration broke the five Web IDL methods with
+  // TypeError: Illegal invocation.  All five must work like native —
+  // getPropertyValue returns the same colour as `.color`, item() reads the
+  // index, setProperty/removeProperty throw NoModificationAllowedError on a
+  // computed declaration (not Illegal invocation), and inline styles remain
+  // mutable through the same prototype methods.
+  t('a158_style_methods', () => {
+    const el = document.createElement('div');
+    el.style.cssText = 'color: ActiveText; background-color: Canvas';
+    document.body.appendChild(el);
+    const cs = getComputedStyle(el);
+    const res = [];
+    try { res.push('gpv=' + cs.getPropertyValue('color')); } catch (e) { res.push('gpv=ERR:' + e.name); }
+    try { res.push('gpp=' + cs.getPropertyPriority('color')); } catch (e) { res.push('gpp=ERR:' + e.name); }
+    try { res.push('item=' + typeof cs.item(0)); } catch (e) { res.push('item=ERR:' + e.name); }
+    try { cs.setProperty('color', 'rgb(1, 2, 3)'); res.push('set=ok'); } catch (e) { res.push('set=' + e.name); }
+    try { cs.removeProperty('color'); res.push('rem=ok'); } catch (e) { res.push('rem=' + e.name); }
+    try { res.push('iter=' + [...cs].length); } catch (e) { res.push('iter=ERR:' + e.name); }
+    try { el.style.setProperty('color', 'rgb(4, 5, 6)'); res.push('inline=' + el.style.getPropertyValue('color')); } catch (e) { res.push('inline=ERR:' + e.name); }
+    return res.join('|');
+  });
+  t('a158_style_method_shapes', () => ['getPropertyValue', 'getPropertyPriority', 'item', 'setProperty', 'removeProperty'].map(
+    (m) => m + ':' + nativeFunctionShape(CSSStyleDeclaration.prototype[m])
+  ).join(' | '));
   return Promise.all([
     __workerProbe('self.postMessage(String(navigator.hardwareConcurrency));'),
     __workerProbe('self.postMessage(String(navigator.deviceMemory));'),
@@ -1000,6 +1025,43 @@ def test_generated_shield_applies_and_never_throws(tmp_path):
         assert res["a156_media_css"].endswith("false,true,false,true"), (
             f"CSS @media disagrees with the profile's media defaults (A-156): {res['a156_media_css']}"
         )
+
+        # A-158: the CSSStyleDeclaration methods must work through the A-80
+        # get-only Proxy (they used to throw TypeError: Illegal invocation).
+        #  * getPropertyValue returns the same mapped colour as `.color`;
+        #  * item() reads the index; iteration works;
+        #  * setProperty/removeProperty throw NoModificationAllowedError on a
+        #    computed declaration (native), not Illegal invocation;
+        #  * inline styles stay mutable through the same (patched) methods.
+        a158 = res["a158_style_methods"]
+        assert a158.startswith("OK "), f"A-158 probe did not run: {a158}"
+        parts = a158[3:].split("|")
+        assert parts[0].startswith("gpv=rgb("), f"getPropertyValue failed (A-158): {a158}"
+        assert parts[1] == "gpp=", f"getPropertyPriority failed (A-158): {a158}"
+        assert parts[2].startswith("item=") and "ERR" not in parts[2], f"item() failed (A-158): {a158}"
+        assert parts[3] == "set=NoModificationAllowedError", (
+            f"computed setProperty must throw NoModificationAllowedError (A-158): {a158}"
+        )
+        assert parts[4] == "rem=NoModificationAllowedError", (
+            f"computed removeProperty must throw NoModificationAllowedError (A-158): {a158}"
+        )
+        iter_count = int(parts[5].split("=", 1)[1])
+        assert iter_count > 400, f"computed style iteration broke (A-158): {a158}"
+        assert parts[6] == "inline=rgb(4, 5, 6)", f"inline style mutation broke (A-158): {a158}"
+        shapes = res["a158_style_method_shapes"]
+        for method, length in (
+            ("getPropertyValue", "length=1"),
+            ("getPropertyPriority", "length=1"),
+            ("item", "length=1"),
+            ("setProperty", "length=2"),
+            ("removeProperty", "length=1"),
+        ):
+            idx = shapes.find(method + ":")
+            assert idx != -1, f"method shape missing for {method} (A-158): {shapes}"
+            seg = shapes[idx:].split(" | ")[0]
+            assert (
+                "keys=length,name" in seg and length in seg and "native=true" in seg and "constructible=false" in seg
+            ), f"{method} is not native-shaped after A-158: {seg}"
 
         # A-18: the Client Hints platform is the OS name, and the uaData object
         # carries the real UAData prototype members.
